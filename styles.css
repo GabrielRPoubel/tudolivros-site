@@ -234,6 +234,28 @@ footer p { margin: 2px 0; }
 .leitor-mensagem { padding: 30px 12px; text-align: center; color: #a6a6a6; font-size: 13px; }
 .leitor-rodape { padding: 8px; border-top: 1px solid #666; font-size: 12px; color: #a6a6a6; text-align: center; }
 
+/* pdf.js: uma página por vez, com camada de texto selecionável. */
+.pdf-pagina {
+  position: relative; width: max-content; max-width: 100%;
+  margin: 12px auto; background: #fff; box-shadow: 0 0 0 1px #666;
+  overflow: auto;
+}
+.pdf-canvas { display: block; margin: 0 auto; }
+.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial; }
+.textLayer span, .textLayer br {
+  color: transparent; position: absolute; white-space: pre;
+  cursor: text; transform-origin: 0% 0%;
+}
+.textLayer ::selection { background: rgba(0, 80, 255, .30); }
+mark[data-tl] { background: #ffe066; color: #000; }
+.leitor-barra input[type=search] { width: 200px; max-width: 45%; }
+.leitor-barra select { max-width: 180px; }
+.leitor-conforto .pdf-pagina { filter: sepia(.35) saturate(.85); }
+.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
+.trechos { margin-top: 16px; }
+.trecho { border: 1px solid #666; padding: 6px 8px; margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
+.trecho .trecho-meta { color: #a6a6a6; font-size: 11px; }
+
 @media (max-width: 900px) {
   #layout, #layout tbody, #layout tr, #layout td { display: block; width: 100% !important; }
   .logo { font-size: 28px; letter-spacing: 3px; margin: 6px auto 10px; }

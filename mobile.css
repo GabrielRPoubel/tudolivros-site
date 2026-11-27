@@ -194,6 +194,25 @@ a { color: var(--texto); }
 .leitor-pdf { padding: 12px; text-align: center; font-size: 13px; }
 .leitor-rodape { padding: 8px 10px; border-top: 1px solid var(--linha); font-size: 12px; color: var(--suave); text-align: center; }
 
+/* pdf.js no mobile: uma página por vez, com camada de texto. */
+.pdf-pagina {
+  position: relative; width: max-content; max-width: 100%;
+  margin: 12px auto; background: #fff; overflow: auto;
+}
+.pdf-canvas { display: block; margin: 0 auto; }
+.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial; }
+.textLayer span, .textLayer br {
+  color: transparent; position: absolute; white-space: pre;
+  cursor: text; transform-origin: 0% 0%;
+}
+mark[data-tl] { background: #ffe066; color: #000; }
+.leitor-barra input[type=search] { flex: 1 1 100%; }
+.leitor-barra select { flex: 1 1 100%; }
+.leitor-conforto .pdf-pagina { filter: sepia(.35) saturate(.85); }
+.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
+.trecho { border: 1px solid var(--linha); padding: 10px; margin-bottom: 8px; font-size: 13px; }
+.trecho .trecho-meta { color: var(--suave); font-size: 11px; }
+
 .comentario { border: 1px solid var(--linha); padding: 12px; margin-bottom: 10px; }
 .comentario .cabecalho { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .comentario .quem { color: #fff; font-weight: bold; font-size: 14px; }

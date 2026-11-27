@@ -10,7 +10,7 @@
     document.write('<base href="' + raiz + '">');
     // Escritos pelo próprio script para o pré-carregador não buscar caminhos errados.
     document.write('<link rel="icon" type="image/png" href="' + raiz + 'favicon.png">');
-    document.write('<link rel="stylesheet" href="' + raiz + 'styles.css?v=20261126d">');
+    document.write('<link rel="stylesheet" href="' + raiz + 'styles.css?v=20261127a">');
   </script>
   <script>
     // Celular que abre /autor/titulo cai direto na versão mobile.
@@ -70,11 +70,14 @@
       <button id="tema-inverso" type="button" data-i18n="TEMA_INVERSO">INVERTER CORES</button>
       <button id="fonte-menor" type="button" data-i18n="FONTE_MENOR">A−</button>
       <button id="fonte-maior" type="button" data-i18n="FONTE_MAIOR">A+</button>
+      <input id="busca-livro" type="search" data-i18n-ph="BUSCAR_NO_LIVRO" placeholder="BUSCAR NO LIVRO...">
+      <button id="marcar-trecho" type="button" data-i18n="MARCAR_TRECHO">★ MARCAR TRECHO</button>
       <span id="leitor-formato" style="font-size:11px;color:#a6a6a6"></span>
     </div>
     <div id="leitor-capitulo" class="leitor-capitulo" hidden>
       <span id="leitor-capitulo-titulo"></span>
       <span>
+        <select id="capitulo-lista" aria-label="Sumário"></select>
         <button id="cap-anterior" type="button">&lt;&lt;</button>
         <button id="cap-proximo" type="button">&gt;&gt;</button>
       </span>
@@ -83,6 +86,11 @@
     <iframe id="leitor-iframe" class="leitor-iframe" title="Leitor de PDF" hidden></iframe>
     <div id="leitor-pdf" class="leitor-pdf" hidden><a id="abrir-pdf" target="_blank" rel="noopener"></a></div>
     <div id="leitor-rodape" class="leitor-rodape"></div>
+  </div>
+
+  <div id="trechos-box" class="trechos" hidden>
+    <p class="secao-titulo" data-i18n="MARCAR_TRECHO">★ MARCAR TRECHO</p>
+    <div id="trechos-lista"></div>
   </div>
 
   <div class="navegacao">
@@ -110,7 +118,7 @@
 
 <script>
   ['i18n.js', 'reader.js', 'livro.js'].forEach(function (arquivo) {
-    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261126d"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261127a"></scr' + 'ipt>');
   });
 </script>
 </body>

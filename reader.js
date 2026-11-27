@@ -10,6 +10,7 @@
   const decoderUtf8 = new TextDecoder('utf-8');
   const PREFS_KEY = 'tudolivros_leitor';
   const urlsTemporarias = [];
+  let pdfJsPromise = null;
 
   const PADRAO = { tema: 'normal', tamanho: 18, espaco: 1.6, largura: 720 };
 
@@ -27,6 +28,106 @@
 
   function limparUrls() {
     while (urlsTemporarias.length) URL.revokeObjectURL(urlsTemporarias.pop());
+  }
+
+  // ---------- PDF.JS LOCAL (sem CDN) ----------
+  function carregarScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('FALHA AO CARREGAR pdf.js LOCAL.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function garantirPdfJs() {
+    const base = document.baseURI;
+    if (!pdfJsPromise) {
+      pdfJsPromise = (window.pdfjsLib ? Promise.resolve()
+        : carregarScript(new URL('vendor/pdf/pdf.min.js', base).href))
+        .then(() => {
+          if (!window.pdfjsLib) throw new Error('pdf.js NÃO INICIALIZOU.');
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            new URL('vendor/pdf/pdf.worker.min.js', base).href;
+          return window.pdfjsLib;
+        });
+    }
+    return pdfJsPromise;
+  }
+
+  async function renderizarPdfPagina(doc, numero, canvas, camadaTexto, escala) {
+    const pagina = await doc.getPage(numero);
+    const viewport = pagina.getViewport({ scale: escala || 1.25 });
+    const densidade = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(viewport.width * densidade);
+    canvas.height = Math.floor(viewport.height * densidade);
+    canvas.style.width = Math.floor(viewport.width) + 'px';
+    canvas.style.height = Math.floor(viewport.height) + 'px';
+    const ctx = canvas.getContext('2d');
+    const transformacao = densidade === 1 ? undefined : [densidade, 0, 0, densidade, 0, 0];
+    await pagina.render({ canvasContext: ctx, viewport, transform: transformacao }).promise;
+
+    if (camadaTexto) {
+      camadaTexto.textContent = '';
+      camadaTexto.style.width = Math.floor(viewport.width) + 'px';
+      camadaTexto.style.height = Math.floor(viewport.height) + 'px';
+      const conteudo = await pagina.getTextContent();
+      await window.pdfjsLib.renderTextLayer({
+        textContentSource: conteudo,
+        container: camadaTexto,
+        viewport,
+      });
+    }
+    return { largura: viewport.width, altura: viewport.height };
+  }
+
+  function destacarTermo(container, termo) {
+    container.querySelectorAll('mark[data-tl]').forEach((m) => {
+      m.replaceWith(document.createTextNode(m.textContent));
+    });
+    container.normalize();
+    const agulha = String(termo || '').trim().toLowerCase();
+    if (!agulha) return 0;
+
+    const caminhador = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode: (no) => (no.parentElement && !no.parentElement.closest('mark'))
+        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    });
+    const nos = [];
+    while (caminhador.nextNode()) nos.push(caminhador.currentNode);
+
+    let total = 0;
+    for (const no of nos) {
+      const texto = no.nodeValue;
+      const minusculas = texto.toLowerCase();
+      let posicao = minusculas.indexOf(agulha);
+      if (posicao < 0) continue;
+      const frag = document.createDocumentFragment();
+      let inicio = 0;
+      while (posicao >= 0) {
+        frag.appendChild(document.createTextNode(texto.slice(inicio, posicao)));
+        const marca = document.createElement('mark');
+        marca.dataset.tl = '1';
+        marca.textContent = texto.slice(posicao, posicao + agulha.length);
+        frag.appendChild(marca);
+        inicio = posicao + agulha.length;
+        posicao = minusculas.indexOf(agulha, inicio);
+        total++;
+      }
+      frag.appendChild(document.createTextNode(texto.slice(inicio)));
+      no.replaceWith(frag);
+    }
+    return total;
+  }
+
+  function contarPalavrasHtml(html) {
+    try {
+      const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+      return (doc.body.textContent.match(/\S+/g) || []).length;
+    } catch (_) {
+      return 0;
+    }
   }
 
   function escapeHtml(texto) {
@@ -363,10 +464,14 @@
     const formato = livro.formato || (livro.originalName || '').split('.').pop().toLowerCase();
 
     if (formato === 'pdf') {
-      // O visualizador nativo faz seu próprio download com Range: não baixamos aqui.
-      // Fragmentos aceitos pelo Chrome: abre na página 1, largura ajustada.
-      const visualizador = url + (url.includes('#') ? '&' : '#') + 'view=FitH&page=1';
-      return { tipo: 'pdf', formato, pdfUrl: visualizador, capitulos: [], total: 0 };
+      // pdf.js local faz download por faixas (Range), uma página por vez.
+      await garantirPdfJs();
+      const tarefa = window.pdfjsLib.getDocument({ url, rangeChunkSize: 65536 });
+      const doc = await tarefa.promise;
+      return {
+        tipo: 'pdfjs', formato, doc, pdfUrl: url,
+        capitulos: [], total: doc.numPages, palavras: 0,
+      };
     }
 
     const resposta = await fetch(url);
@@ -374,15 +479,18 @@
     const buf = await resposta.arrayBuffer();
     if (formato === 'epub') {
       const capitulos = await epubParaCapitulos(abrirZip(buf));
-      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null };
+      const palavras = capitulos.reduce((n, c) => n + contarPalavrasHtml(c.html), 0);
+      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null, palavras };
     }
     if (formato === 'mobi') {
       const capitulos = capitulosDeMobi(mobiParaTexto(buf));
-      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null };
+      const palavras = capitulos.reduce((n, c) => n + contarPalavrasHtml(c.html), 0);
+      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null, palavras };
     }
     const texto = decodificarTexto(new Uint8Array(buf));
     const capitulos = capitulosDeTexto(texto, formato === 'md');
-    return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null };
+    const palavras = (texto.match(/\S+/g) || []).length;
+    return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null, palavras };
   }
 
   function aplicarPreferencias(elemento, prefs) {
@@ -405,6 +513,8 @@
     lerPreferencias,
     salvarPreferencias,
     aplicarPreferencias,
+    renderizarPdfPagina,
+    destacarTermo,
     urlDownload,
     limparUrls,
     slug,

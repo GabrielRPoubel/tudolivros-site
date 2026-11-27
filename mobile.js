@@ -42,6 +42,10 @@ const state = {
   prefs: R.lerPreferencias(),
   conteudo: null,
   indiceCapitulo: 0,
+  paginaPdf: 1,
+  escalaPdf: 1.25,
+  termoBusca: '',
+  totalOcorrencias: 0,
   timerProgresso: null,
   autorSlug: '',
 };
@@ -404,6 +408,29 @@ function atualizarTemaMobile(area) {
   });
 }
 
+function preencherIndiceMobile(area, rotulos, selecionado) {
+  const sel = area.querySelector('.capitulo-lista');
+  if (!sel) return;
+  sel.textContent = '';
+  rotulos.forEach((rotulo, i) => {
+    const o = el('option', null, rotulo);
+    o.value = String(i);
+    sel.appendChild(o);
+  });
+  sel.value = String(selecionado);
+}
+
+function atualizarRodape(area) {
+  const rodape = area.querySelector('.leitor-rodape');
+  if (!rodape || !state.conteudo) return;
+  let texto = state.conteudo.tipo === 'pdfjs'
+    ? t('PAGINA', state.paginaPdf, state.conteudo.total)
+      + ' · ' + t('PROGRESSO', Math.round((state.paginaPdf / state.conteudo.total) * 100))
+    : t('PROGRESSO', Math.round(((state.indiceCapitulo + 1) / (state.conteudo.total || 1)) * 100));
+  if (state.termoBusca) texto += ' · ' + t('RESULTADOS_BUSCA', state.totalOcorrencias);
+  rodape.textContent = texto;
+}
+
 function mostrarCapituloMobile(area, indice) {
   if (!state.conteudo || state.conteudo.tipo !== 'texto') return;
   const caps = state.conteudo.capitulos;
@@ -411,34 +438,145 @@ function mostrarCapituloMobile(area, indice) {
   state.indiceCapitulo = Math.max(0, Math.min(caps.length - 1, state.indiceCapitulo));
   const cap = caps[state.indiceCapitulo];
   const corpo = area.querySelector('.leitor-corpo');
+  corpo.hidden = false;
   corpo.textContent = '';
+
   const doc = new DOMParser().parseFromString(cap.html, 'text/html');
   Array.from(doc.body.childNodes).forEach((n) => corpo.appendChild(document.importNode(n, true)));
+  state.totalOcorrencias = R.destacarTermo(corpo, state.termoBusca);
+
+  area.querySelector('.leitor-capitulo').hidden = false;
   const tituloCap = area.querySelector('.leitor-capitulo-titulo');
   if (tituloCap) tituloCap.textContent = t('CAPITULO', state.indiceCapitulo + 1, cap.titulo);
+  preencherIndiceMobile(area, caps.map((c, i) => t('CAPITULO', i + 1, c.titulo)), state.indiceCapitulo);
   const ant = area.querySelector('.cap-anterior');
   const prox = area.querySelector('.cap-proximo');
   if (ant) ant.disabled = state.indiceCapitulo === 0;
   if (prox) prox.disabled = state.indiceCapitulo === caps.length - 1;
-  enviarProgresso(0);
-  atualizarRodape(area, 0);
+  enviarProgresso((state.indiceCapitulo + 1) / caps.length, 0);
+  atualizarRodape(area);
 }
 
-function atualizarRodape(area, pct) {
-  const rodape = area.querySelector('.leitor-rodape');
-  if (rodape) rodape.textContent = t('PROGRESSO', pct);
+async function mostrarPaginaPdfMobile(area, n) {
+  if (!state.conteudo || state.conteudo.tipo !== 'pdfjs') return;
+  state.paginaPdf = Math.max(1, Math.min(state.conteudo.total, n));
+  const corpo = area.querySelector('.leitor-corpo');
+  corpo.hidden = false;
+  corpo.textContent = '';
+
+  const folha = el('div', 'pdf-pagina');
+  const canvas = el('canvas', 'pdf-canvas');
+  const camada = el('div', 'textLayer');
+  folha.appendChild(canvas); folha.appendChild(camada);
+  corpo.appendChild(folha);
+
+  try {
+    await R.renderizarPdfPagina(state.conteudo.doc, state.paginaPdf, canvas, camada, state.escalaPdf);
+    state.totalOcorrencias = R.destacarTermo(camada, state.termoBusca);
+  } catch (e) {
+    msg(t('ERRO_LEITURA', e.message), true);
+  }
+
+  area.querySelector('.leitor-capitulo').hidden = false;
+  area.querySelector('.leitor-capitulo-titulo').textContent =
+    t('PAGINA', state.paginaPdf, state.conteudo.total);
+  preencherIndiceMobile(
+    area,
+    Array.from({ length: state.conteudo.total }, (_, i) => t('PAGINA', i + 1, state.conteudo.total)),
+    state.paginaPdf - 1
+  );
+  area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
+  area.querySelector('.cap-proximo').disabled = state.paginaPdf === state.conteudo.total;
+  enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
+  atualizarRodape(area);
+  corpo.scrollTop = 0;
 }
 
-function enviarProgresso(valor) {
+function enviarProgresso(valor, pagina) {
   if (!state.token || !state.livro) return;
   clearTimeout(state.timerProgresso);
   state.timerProgresso = setTimeout(async () => {
     try {
       await api('/api/livros/' + encodeURIComponent(state.livro.id) + '/progresso', {
-        method: 'POST', body: JSON.stringify({ progresso: valor }),
+        method: 'POST', body: JSON.stringify({ progresso: valor, pagina: pagina || 0 }),
       });
     } catch (_) { /* progresso é detalhe */ }
   }, 900);
+}
+
+async function buscarNoLivroMobile(area) {
+  if (!state.conteudo) return;
+  const agulha = state.termoBusca.toLowerCase();
+  if (!agulha) {
+    state.totalOcorrencias = 0;
+    if (state.conteudo.tipo === 'texto') mostrarCapituloMobile(area, state.indiceCapitulo);
+    else await mostrarPaginaPdfMobile(area, state.paginaPdf);
+    return;
+  }
+  if (state.conteudo.tipo === 'texto') {
+    const i = state.conteudo.capitulos.findIndex((c) => {
+      const d = new DOMParser().parseFromString(c.html, 'text/html');
+      return d.body.textContent.toLowerCase().includes(agulha);
+    });
+    mostrarCapituloMobile(area, i >= 0 ? i : state.indiceCapitulo);
+  } else {
+    for (let p = 1; p <= state.conteudo.total; p++) {
+      try {
+        const pagina = await state.conteudo.doc.getPage(p);
+        const texto = (await pagina.getTextContent()).items.map((x) => x.str).join(' ');
+        if (texto.toLowerCase().includes(agulha)) { await mostrarPaginaPdfMobile(area, p); return; }
+      } catch (_) { /* segue */ }
+    }
+    msg(t('RESULTADOS_BUSCA', 0));
+  }
+}
+
+async function carregarTrechosMobile(livro, holder) {
+  if (!state.token || !holder) return;
+  try {
+    const lista = await api('/api/livros/' + encodeURIComponent(livro.id) + '/trechos');
+    holder.textContent = '';
+    holder.hidden = !lista.length;
+    for (const trecho of lista) {
+      const div = el('div', 'trecho');
+      div.appendChild(el('div', null, '“' + trecho.texto + '”'));
+      const meta = el('div', 'trecho-meta');
+      meta.appendChild(document.createTextNode(
+        (trecho.pagina ? t('PAGINA', trecho.pagina, state.conteudo?.total || trecho.pagina)
+          : t('CAPITULO', trecho.capitulo + 1, '')) + ' · '
+      ));
+      meta.appendChild(botao(t('REMOVER'), async () => {
+        try {
+          await api('/api/trechos/' + encodeURIComponent(trecho.id), { method: 'DELETE' });
+          msg(t('TRECHO_APAGADO'));
+          carregarTrechosMobile(livro, holder);
+        } catch (_) { /* segue */ }
+      }));
+      div.appendChild(meta);
+      holder.appendChild(div);
+    }
+  } catch (_) { /* trechos são detalhe */ }
+}
+
+async function salvarTrechoMobile(livro) {
+  const texto = (window.getSelection() || '').toString().trim();
+  if (!texto) return msg('SELECIONE UM TRECHO.');
+  try {
+    await api('/api/livros/' + encodeURIComponent(livro.id) + '/trechos', {
+      method: 'POST',
+      body: JSON.stringify({
+        texto,
+        capitulo: state.indiceCapitulo,
+        pagina: state.conteudo?.tipo === 'pdfjs' ? state.paginaPdf : 0,
+        progresso: state.conteudo?.tipo === 'pdfjs' ? state.paginaPdf / state.conteudo.total
+          : (state.indiceCapitulo + 1) / state.conteudo.total,
+      }),
+    });
+    msg(t('TRECHO_SALVO'));
+    window.getSelection().removeAllRanges();
+    const holder = document.querySelector('.trechos-lista');
+    carregarTrechosMobile(livro, holder);
+  } catch (e) { msg(tErro(e.message), !e.status); }
 }
 
 async function montarLeitor(area, livro) {
@@ -456,85 +594,100 @@ async function montarLeitor(area, livro) {
       b.dataset.tema = tema;
       barra.appendChild(b);
     });
-  barra.appendChild(botao(t('FONTE_MENOR'), () => {
-    state.prefs.tamanho = Math.max(13, state.prefs.tamanho - 2);
+
+  function ajustarFonte(delta) {
+    if (state.conteudo && state.conteudo.tipo === 'pdfjs') {
+      state.escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((state.escalaPdf + delta) * 100) / 100));
+      mostrarPaginaPdfMobile(area, state.paginaPdf);
+      return;
+    }
+    state.prefs.tamanho = Math.max(13, Math.min(30, state.prefs.tamanho + delta));
     R.salvarPreferencias(state.prefs); R.aplicarPreferencias(area, state.prefs);
-  }));
-  barra.appendChild(botao(t('FONTE_MAIOR'), () => {
-    state.prefs.tamanho = Math.min(30, state.prefs.tamanho + 2);
-    R.salvarPreferencias(state.prefs); R.aplicarPreferencias(area, state.prefs);
-  }));
+  }
+  barra.appendChild(botao(t('FONTE_MENOR'), () => ajustarFonte(-2)));
+  barra.appendChild(botao(t('FONTE_MAIOR'), () => ajustarFonte(2)));
+  barra.appendChild(botao(t('MARCAR_TRECHO'), () => salvarTrechoMobile(livro)));
+
+  const busca = el('input');
+  busca.type = 'search';
+  busca.placeholder = t('BUSCAR_NO_LIVRO');
+  let timerBusca = null;
+  busca.addEventListener('input', () => {
+    state.termoBusca = busca.value.trim();
+    clearTimeout(timerBusca);
+    timerBusca = setTimeout(() => buscarNoLivroMobile(area), 400);
+  });
+  barra.appendChild(busca);
   barra.appendChild(el('span', 'contador', '[' + String(livro.formato || '').toUpperCase() + ']'));
   area.appendChild(barra);
 
   const navegacao = el('div', 'leitor-capitulo');
   navegacao.appendChild(el('span', 'leitor-capitulo-titulo', ''));
-  const botoesCap = el('span');
-  const ant = botao('<<', () => mostrarCapituloMobile(area, state.indiceCapitulo - 1), 'cap-anterior');
-  const prox = botao('>>', () => mostrarCapituloMobile(area, state.indiceCapitulo + 1), 'cap-proximo');
-  botoesCap.appendChild(ant); botoesCap.appendChild(prox);
-  navegacao.appendChild(botoesCap);
+  const controles = el('span');
+  const sel = el('select', 'capitulo-lista');
+  sel.addEventListener('change', () => {
+    const n = Number(sel.value);
+    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, n + 1);
+    else mostrarCapituloMobile(area, n);
+  });
+  controles.appendChild(sel);
+  controles.appendChild(botao('<<', () => {
+    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, state.paginaPdf - 1);
+    else mostrarCapituloMobile(area, state.indiceCapitulo - 1);
+  }, 'cap-anterior'));
+  controles.appendChild(botao('>>', () => {
+    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, state.paginaPdf + 1);
+    else mostrarCapituloMobile(area, state.indiceCapitulo + 1);
+  }, 'cap-proximo'));
+  navegacao.appendChild(controles);
   navegacao.hidden = true;
   area.appendChild(navegacao);
 
   const corpo = el('div', 'leitor-corpo');
   area.appendChild(corpo);
-  const iframe = el('iframe', 'leitor-iframe');
-  iframe.title = 'Leitor de PDF';
-  iframe.hidden = true;
-  area.appendChild(iframe);
-  const pdfLink = el('div', 'leitor-pdf');
-  pdfLink.hidden = true;
-  area.appendChild(pdfLink);
   const rodape = el('div', 'leitor-rodape', '');
   area.appendChild(rodape);
-  atualizarTemaMobile(area);
 
-  let conteudo;
+  atualizarTemaMobile(area);
   try {
-    conteudo = await R.carregar(livro, API_BASE, state.token);
+    state.conteudo = await R.carregar(livro, API_BASE, state.token);
   } catch (e) {
     corpo.appendChild(el('div', 'vazio', t('ERRO_LEITURA', e.message)));
     return;
   }
-  state.conteudo = conteudo;
 
-  if (conteudo.tipo === 'pdf') {
-    corpo.hidden = true; // evita o bloco vazio acima do PDF
-    iframe.src = conteudo.pdfUrl;
-    iframe.hidden = false;
-    pdfLink.hidden = false;
-    const a = linkTexto(t('ABRIR_PDF'), conteudo.pdfUrl);
-    a.target = '_blank';
-    a.rel = 'noopener';
-    pdfLink.appendChild(a);
-    rodape.textContent = livro.paginas ? t('PAGINAS', livro.paginas) : '';
-    return;
-  }
-
-  navegacao.hidden = conteudo.capitulos.length < 2;
-  state.indiceCapitulo = 0;
-  mostrarCapituloMobile(area);
-
-  let progressoInicial = 0;
+  let inicial = { progresso: 0, pagina: 0 };
   if (state.token) {
-    try { progressoInicial = (await api('/api/livros/' + encodeURIComponent(livro.id) + '/progresso')).progresso || 0; }
+    try { inicial = await api('/api/livros/' + encodeURIComponent(livro.id) + '/progresso'); }
     catch (_) { /* segue */ }
   }
-  let timer = null;
-  corpo.addEventListener('scroll', () => {
-    const maximo = corpo.scrollHeight - corpo.clientHeight;
-    const pct = maximo > 4 ? Math.min(100, Math.round((corpo.scrollTop / maximo) * 100)) : 100;
-    atualizarRodape(area, pct);
-    clearTimeout(timer);
-    timer = setTimeout(() => enviarProgresso(pct / 100), 300);
-  });
-  if (progressoInicial > 0) {
-    requestAnimationFrame(() => {
-      const maximo = corpo.scrollHeight - corpo.clientHeight;
-      if (maximo > 4) corpo.scrollTop = maximo * Math.min(1, progressoInicial);
-    });
+
+  if (state.conteudo.palavras) {
+    const tempo = document.querySelector('.tempo-leitura');
+    if (tempo) tempo.textContent = ' · ' + t('MIN_LEITURA', Math.max(1, Math.round(state.conteudo.palavras / 200)));
   }
+
+  if (state.conteudo.tipo === 'pdfjs') {
+    await mostrarPaginaPdfMobile(area, Math.max(1, inicial.pagina || 1));
+  } else {
+    const cap = inicial.progresso > 0
+      ? Math.min(state.conteudo.total - 1, Math.floor(inicial.progresso * state.conteudo.total)) : 0;
+    mostrarCapituloMobile(area, cap);
+    let timer = null;
+    corpo.addEventListener('scroll', () => {
+      const maximo = corpo.scrollHeight - corpo.clientHeight;
+      const fracao = maximo > 4 ? Math.min(1, corpo.scrollTop / maximo) : 1;
+      clearTimeout(timer);
+      timer = setTimeout(() => enviarProgresso((state.indiceCapitulo + fracao) / state.conteudo.capitulos.length, 0), 300);
+    });
+    if (inicial.progresso > 0) {
+      requestAnimationFrame(() => {
+        const maximo = corpo.scrollHeight - corpo.clientHeight;
+        if (maximo > 4) corpo.scrollTop = maximo * Math.min(1, inicial.progresso);
+      });
+    }
+  }
+  await carregarTrechosMobile(livro, document.querySelector('.trechos-lista'));
 }
 
 async function renderLivro(app) {
@@ -568,13 +721,19 @@ async function renderLivro(app) {
   const autorLinha = el('p', 'ep-autor');
   autorLinha.appendChild(linkTexto(t('TEXTO_DE', livro.autor), urlAutor(livro.autor)));
   autorLinha.appendChild(document.createTextNode(' · ' + medida(livro)));
-  if (livro.tempoLeitura) autorLinha.appendChild(document.createTextNode(' · ' + t('MIN_LEITURA', livro.tempoLeitura)));
+  if (livro.tempoLeitura) {
+    const tempo = el('span', 'tempo-leitura', ' · ' + t('MIN_LEITURA', livro.tempoLeitura));
+    autorLinha.appendChild(tempo);
+  }
   app.appendChild(autorLinha);
   app.appendChild(el('div', 'ep-descricao', livro.description || t('SEM_DESCRICAO')));
 
   const area = el('div', 'leitor-area');
   area.hidden = true;
   app.appendChild(area);
+  const trechos = el('div', 'trechos-lista');
+  trechos.hidden = true;
+  app.appendChild(trechos);
   await montarLeitor(area, livro);
 
   const sequencia = resultado.filter((l) => R.slug(l.autor) === autorSlug).sort((a, b) => b.createdAt - a.createdAt);
