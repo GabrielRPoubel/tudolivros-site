@@ -256,6 +256,35 @@ mark[data-tl] { background: #ffe066; color: #000; }
 .trecho { border: 1px solid #666; padding: 6px 8px; margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
 .trecho .trecho-meta { color: #a6a6a6; font-size: 11px; }
 
+/* Sumário lateral, substitui o seletor de capítulos. */
+.sumario {
+  border-bottom: 1px solid #fff;
+  background: #0d0d0d;
+  padding: 10px 12px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.sumario-cabecalho { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sumario-cabecalho button { min-height: 26px; font-size: 16px; line-height: 1; }
+.sumario input { width: 100%; margin-bottom: 8px; }
+.sumario-lista { display: flex; flex-direction: column; gap: 2px; }
+.sumario-lista button {
+  text-align: left; background: none; border: 1px solid transparent;
+  color: #b3b3b3; font-size: 12px; padding: 6px 8px;
+}
+.sumario-lista button:hover { background: #222; color: #fff; }
+.sumario-lista button.ativo { background: #e6e6e6; color: #000; border-color: #e6e6e6; }
+.leitor-conforto .sumario { background: #e8dcc3; color: #33291f; }
+.leitor-invertido .sumario { filter: invert(1) hue-rotate(180deg); }
+
+/* Continuar lendo e paginação do feed. */
+#continuar { border-bottom: 1px dashed #666; padding-bottom: 8px; margin-bottom: 8px; }
+.continuar-item { margin: 6px 0; font-size: 12px; }
+.continuar-pct { color: #a6a6a6; }
+.continuar-barra { height: 3px; background: #333; margin-top: 2px; }
+.continuar-preenchido { height: 3px; background: #fff; }
+.paginacao { margin-top: 10px; padding-top: 8px; border-top: 1px solid #666; font-size: 12px; text-align: center; }
+
 @media (max-width: 900px) {
   #layout, #layout tbody, #layout tr, #layout td { display: block; width: 100% !important; }
   .logo { font-size: 28px; letter-spacing: 3px; margin: 6px auto 10px; }

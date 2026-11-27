@@ -52,6 +52,10 @@ const state = {
   busca: '',
   ordemAsc: false,
   imagemPara: null,
+  paginaFeed: 0,
+  totalPaginas: 0,
+  totalItens: 0,
+  continuar: [],
 };
 
 function msg(texto, erro) {
@@ -147,13 +151,17 @@ function medida(l) {
 async function carregar(inicial) {
   try {
     const lang = state.modo ? 'all' : idiomaAtual;
-    const consulta = '?lang=' + lang + (state.filter ? '&autor=' + encodeURIComponent(state.filter) : '');
+    const consulta = '?lang=' + lang
+      + (state.filter ? '&autor=' + encodeURIComponent(state.filter) : '')
+      + (state.busca ? '&q=' + encodeURIComponent(state.busca) : '')
+      + '&page=' + state.paginaFeed + '&limit=20';
     const pedidos = [
       api('/api/me'),
       api('/api/autores?lang=' + lang),
       api('/api/livros' + consulta),
+      state.token ? api('/api/progressos') : Promise.resolve([]),
     ];
-    const [eu, autores, livros] = await Promise.all(pedidos);
+    const [eu, autores, resultado, progressos] = await Promise.all(pedidos);
     if (eu.user && eu.user.mod) {
       try { state.contas = await api('/api/contas'); } catch (_) { state.contas = []; }
     } else {
@@ -163,9 +171,13 @@ async function carregar(inicial) {
     state.favoritos = eu.favoritos || [];
     state.depois = eu.depois || [];
     state.autores = autores;
-    state.livros = livros;
+    state.livros = resultado.itens || [];
+    state.totalPaginas = resultado.paginas || 0;
+    state.totalItens = resultado.total || 0;
+    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 3);
     renderAuth();
     renderAutores();
+    renderContinuar();
     renderFeed();
     if (inicial && NO_PAGES) msg(state.me ? t('TERCEIROS') : t('CRIAR_CONTA_DICA'));
   } catch (e) {
@@ -265,17 +277,53 @@ function listaVisivel() {
   let lista = state.livros.slice();
   if (state.modo === 'favoritos') lista = lista.filter((l) => state.favoritos.includes(l.id));
   if (state.modo === 'depois') lista = lista.filter((l) => state.depois.includes(l.id));
-  const q = state.busca.trim().toLowerCase();
-  if (q) {
-    lista = lista.filter((l) =>
-      (l.title + ' ' + (l.description || '') + ' ' + l.autor).toLowerCase().includes(q));
-  }
   lista.sort((a, b) => state.ordemAsc ? a.createdAt - b.createdAt : b.createdAt - a.createdAt);
   return lista;
 }
 
+function renderContinuar() {
+  const box = $('continuar');
+  box.textContent = '';
+  if (!state.continuar.length) return;
+  const titulo = no('b', null, t('CONTINUAR_LENDO'));
+  box.appendChild(titulo);
+  for (const item of state.continuar) {
+    const l = item.livro;
+    const linha = no('div', 'continuar-item');
+    linha.appendChild(link(l.title, urlLivro(l)));
+    const pct = Math.round((item.progresso || 0) * 100);
+    linha.appendChild(no('span', 'continuar-pct', ' ' + pct + '%'));
+    const barra = no('div', 'continuar-barra');
+    const preenchido = no('div', 'continuar-preenchido');
+    preenchido.style.width = pct + '%';
+    barra.appendChild(preenchido);
+    linha.appendChild(barra);
+    box.appendChild(linha);
+  }
+}
+
+function renderPaginacao() {
+  const box = $('paginacao');
+  box.textContent = '';
+  if (state.totalPaginas <= 1) return;
+  if (state.paginaFeed > 0) {
+    box.appendChild(link(t('PAGINA_ANTERIOR'), null, () => {
+      state.paginaFeed--; carregar();
+    }));
+    box.appendChild(document.createTextNode(' '));
+  }
+  box.appendChild(no('span', null, t('PAGINACAO', state.paginaFeed + 1, state.totalPaginas)));
+  if (state.paginaFeed + 1 < state.totalPaginas) {
+    box.appendChild(document.createTextNode(' '));
+    box.appendChild(link(t('PAGINA_SEGUINTE'), null, () => {
+      state.paginaFeed++; carregar();
+    }));
+  }
+}
+
 function renderFeed() {
   $('feed-titulo').textContent = '';
+  renderPaginacao();
   const tituloFeed = state.modo === 'favoritos' ? t('FAVORITOS_TITULO')
     : state.modo === 'depois' ? t('VER_DEPOIS_TITULO')
       : state.filter ? t('FEED_DE', state.filter) : t('FEED_GERAL');
@@ -294,7 +342,7 @@ function renderFeed() {
   }
 
   const lista = listaVisivel();
-  $('busca-info').textContent = state.busca ? t('RESULTADOS', lista.length) : '';
+  $('busca-info').textContent = state.busca ? t('RESULTADOS', state.totalItens) : '';
   const box = $('feed');
   box.textContent = '';
 
@@ -635,6 +683,11 @@ async function fazerUpload() {
   if (imagem) dados.append('imagem', imagem);
   dados.append('title', $('titulo').value);
   dados.append('autor', $('autor-texto').value);
+  dados.append('genero', $('genero').value);
+  dados.append('serie', $('serie').value);
+  dados.append('volume', $('volume').value);
+  dados.append('ano', $('ano').value);
+  dados.append('tags', $('tags').value);
   dados.append('description', $('descricao').value);
   dados.append('isPublic', $('publico').checked ? '1' : '0');
   dados.append('lang', idiomaAtual);
@@ -681,7 +734,13 @@ $('btn-cancela-senha').addEventListener('click', () => { $('trocar-panel').hidde
 $('btn-confirmar-senha').addEventListener('click', trocarSenha);
 $('btn-favoritos').addEventListener('click', () => abrirLista('favoritos'));
 $('btn-depois').addEventListener('click', () => abrirLista('depois'));
-$('busca').addEventListener('input', () => { state.busca = $('busca').value; renderFeed(); });
+let timerBuscaFeed = null;
+$('busca').addEventListener('input', () => {
+  state.busca = $('busca').value.trim();
+  state.paginaFeed = 0;
+  clearTimeout(timerBuscaFeed);
+  timerBuscaFeed = setTimeout(() => carregar(), 400);
+});
 $('descricao').addEventListener('input', () => {
   $('descricao-contador').textContent = t('RESTANTES', 300 - $('descricao').value.length);
 });

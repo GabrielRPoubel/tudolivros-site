@@ -89,6 +89,11 @@ const TEXTOS = {
     LIMITE_TRECHOS: 'MÁXIMO DE 50 TRECHOS POR LIVRO.',
     ZOOM_MAIS: '+', ZOOM_MENOS: '−',
     RESULTADOS_BUSCA: (n) => n + ' ocorrência(s)',
+    CONTINUAR_LENDO: ':: CONTINUAR LENDO ::', GENERO: 'GÊNERO:', TAGS: 'TAGS (separadas por vírgula):',
+    SERIE: 'SÉRIE:', VOLUME: 'VOLUME:', ANO: 'ANO:',
+    PAGINA_SEGUINTE: '[PRÓXIMA PÁGINA]', PAGINA_ANTERIOR: '[PÁGINA ANTERIOR]',
+    PAGINACAO: (p, t) => 'Página ' + p + ' de ' + t,
+    BUSCA_TITULO: 'BUSCAR NO ACERVO...', FEEDS: '[FEEDS OPDS / RSS]',
   },
   en: {
     SISTEMA: 'SYSTEM ONLINE. LOG IN OR CREATE AN ACCOUNT TO PUBLISH.',
@@ -172,6 +177,11 @@ const TEXTOS = {
     LIMITE_TRECHOS: 'MAX 50 PASSAGES PER BOOK.',
     ZOOM_MAIS: '+', ZOOM_MENOS: '−',
     RESULTADOS_BUSCA: (n) => n + ' match(es)',
+    CONTINUAR_LENDO: ':: CONTINUE READING ::', GENERO: 'GENRE:', TAGS: 'TAGS (comma separated):',
+    SERIE: 'SERIES:', VOLUME: 'VOLUME:', ANO: 'YEAR:',
+    PAGINA_SEGUINTE: '[NEXT PAGE]', PAGINA_ANTERIOR: '[PREVIOUS PAGE]',
+    PAGINACAO: (p, t) => 'Page ' + p + ' of ' + t,
+    BUSCA_TITULO: 'SEARCH THE LIBRARY...', FEEDS: '[OPDS / RSS FEEDS]',
   },
   es: {
     SISTEMA: 'SISTEMA EN LÍNEA. INICIA SESIÓN O CREA UNA CUENTA PARA PUBLICAR.',
@@ -255,6 +265,11 @@ const TEXTOS = {
     LIMITE_TRECHOS: 'MÁXIMO 50 PASAJES POR LIBRO.',
     ZOOM_MAIS: '+', ZOOM_MENOS: '−',
     RESULTADOS_BUSCA: (n) => n + ' coincidencia(s)',
+    CONTINUAR_LENDO: ':: SEGUIR LEYENDO ::', GENERO: 'GÉNERO:', TAGS: 'ETIQUETAS (separadas por coma):',
+    SERIE: 'SERIE:', VOLUME: 'VOLUMEN:', ANO: 'AÑO:',
+    PAGINA_SEGUINTE: '[PÁGINA SIGUIENTE]', PAGINA_ANTERIOR: '[PÁGINA ANTERIOR]',
+    PAGINACAO: (p, t) => 'Página ' + p + ' de ' + t,
+    BUSCA_TITULO: 'BUSCAR EN LA BIBLIOTECA...', FEEDS: '[FEEDS OPDS / RSS]',
   },
 };
 

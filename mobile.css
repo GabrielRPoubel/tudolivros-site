@@ -213,6 +213,23 @@ mark[data-tl] { background: #ffe066; color: #000; }
 .trecho { border: 1px solid var(--linha); padding: 10px; margin-bottom: 8px; font-size: 13px; }
 .trecho .trecho-meta { color: var(--suave); font-size: 11px; }
 
+/* Sumário em painel, com itens grandes para toque. */
+.sumario { border-bottom: 1px solid var(--linha); background: #0d0d0d; padding: 10px 12px; max-height: 60vh; overflow-y: auto; }
+.sumario-cabecalho { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sumario-cabecalho button { min-height: 36px; font-size: 18px; }
+.sumario input { width: 100%; min-height: 44px; margin-bottom: 8px; }
+.sumario-lista { display: flex; flex-direction: column; gap: 4px; }
+.sumario-lista button {
+  min-height: 44px; text-align: left; background: none;
+  border: 1px solid var(--linha); color: var(--texto); font-size: 14px; padding: 8px 10px;
+}
+.sumario-lista button.ativo { background: var(--texto); color: #000; }
+.leitor-conforto .sumario { background: #e8dcc3; color: #33291f; }
+.leitor-invertido .sumario { filter: invert(1) hue-rotate(180deg); }
+
+.continuar-barra { height: 4px; background: #333; margin: 8px 0 2px; }
+.continuar-preenchido { height: 4px; background: #fff; }
+
 .comentario { border: 1px solid var(--linha); padding: 12px; margin-bottom: 10px; }
 .comentario .cabecalho { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .comentario .quem { color: #fff; font-weight: bold; font-size: 14px; }

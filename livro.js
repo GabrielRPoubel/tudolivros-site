@@ -137,15 +137,24 @@ function salvarTema(tema) {
   atualizarBotoesTema();
 }
 
+let indiceRotulos = [];
+
 function preencherIndice(rotulos, selecionado) {
-  const sel = $('capitulo-lista');
-  sel.textContent = '';
+  indiceRotulos = rotulos;
+  const holder = $('sumario-lista');
+  const filtro = $('busca-sumario').value.trim().toLowerCase();
+  holder.textContent = '';
   rotulos.forEach((rotulo, i) => {
-    const opcao = no('option', null, rotulo);
-    opcao.value = String(i);
-    sel.appendChild(opcao);
+    if (filtro && !rotulo.toLowerCase().includes(filtro)) return;
+    const b = no('button', i === selecionado ? 'ativo' : null, rotulo);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (conteudo && conteudo.tipo === 'pdfjs') irParaPaginaPdf(i + 1);
+      else mostrarCapitulo(i);
+      $('sumario').hidden = true;
+    });
+    holder.appendChild(b);
   });
-  sel.value = String(selecionado);
 }
 
 function atualizarRodape() {
@@ -619,10 +628,19 @@ function navegar(delta) {
 }
 $('cap-anterior').addEventListener('click', () => navegar(-1));
 $('cap-proximo').addEventListener('click', () => navegar(1));
-$('capitulo-lista').addEventListener('change', (e) => {
-  const n = Number(e.target.value);
-  if (conteudo && conteudo.tipo === 'pdfjs') irParaPaginaPdf(n + 1);
-  else mostrarCapitulo(n);
+function alternarSumario(abrir) {
+  const painel = $('sumario');
+  painel.hidden = abrir === undefined ? !painel.hidden : !abrir;
+  if (!painel.hidden) {
+    $('busca-sumario').value = '';
+    preencherIndice(indiceRotulos, conteudo?.tipo === 'pdfjs' ? paginaPdf - 1 : indiceCapitulo);
+    $('busca-sumario').focus();
+  }
+}
+$('btn-sumario').addEventListener('click', () => alternarSumario());
+$('fechar-sumario').addEventListener('click', () => alternarSumario(false));
+$('busca-sumario').addEventListener('input', () => {
+  preencherIndice(indiceRotulos, conteudo?.tipo === 'pdfjs' ? paginaPdf - 1 : indiceCapitulo);
 });
 $('marcar-trecho').addEventListener('click', salvarTrecho);
 let timerBusca = null;

@@ -47,6 +47,9 @@ const state = {
   modoPdfNativo: false,
   termoBusca: '',
   totalOcorrencias: 0,
+  paginaFeed: 0,
+  totalPaginas: 0,
+  continuar: [],
   timerProgresso: null,
   autorSlug: '',
 };
@@ -245,11 +248,20 @@ async function carregar(inicial) {
   try {
     const lang = state.view === 'favoritos' || state.view === 'depois' ? 'all' : idiomaAtual;
     const filtro = state.filtroAutor ? '&autor=' + encodeURIComponent(state.filtroAutor) : '';
-    const [eu, livros] = await Promise.all([api('/api/me'), api('/api/livros?lang=' + lang + filtro)]);
+    const busca = state.busca ? '&q=' + encodeURIComponent(state.busca) : '';
+    const consulta = '?lang=' + lang + filtro + busca + '&page=' + state.paginaFeed + '&limit=20';
+    const [eu, resultado, progressos] = await Promise.all([
+      api('/api/me'),
+      api('/api/livros' + consulta),
+      state.token ? api('/api/progressos') : Promise.resolve([]),
+    ]);
     state.me = eu.user;
     state.favoritos = eu.favoritos || [];
     state.depois = eu.depois || [];
-    state.livros = livros;
+    state.totalPaginas = resultado.paginas || 0;
+    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 3);
+    const itens = resultado.itens || [];
+    state.livros = state.paginaFeed === 0 ? itens : state.livros.concat(itens);
     if (caminhos().length >= 2) {
       state.view = 'livro';
       $('app').textContent = '';
@@ -268,15 +280,27 @@ function listaVisivel() {
   let lista = state.livros.slice();
   if (state.view === 'favoritos') lista = lista.filter((l) => state.favoritos.includes(l.id));
   if (state.view === 'depois') lista = lista.filter((l) => state.depois.includes(l.id));
-  const q = state.busca.trim().toLowerCase();
-  if (q) {
-    lista = lista.filter((l) =>
-      (l.title + ' ' + (l.description || '') + ' ' + l.autor).toLowerCase().includes(q));
-  }
   return lista.sort((a, b) => b.createdAt - a.createdAt);
 }
 
+function renderContinuarMobile(app) {
+  if (!state.continuar.length || state.view !== 'feed') return;
+  app.appendChild(el('p', 'secao-titulo', t('CONTINUAR_LENDO')));
+  for (const item of state.continuar) {
+    const linha = el('div', 'card');
+    linha.appendChild(linkTexto(item.livro.title, urlLivro(item.livro), 'card-titulo'));
+    const barra = el('div', 'continuar-barra');
+    const preenchido = el('div', 'continuar-preenchido');
+    preenchido.style.width = Math.round((item.progresso || 0) * 100) + '%';
+    barra.appendChild(preenchido);
+    linha.appendChild(barra);
+    linha.appendChild(el('span', 'contador', ' ' + Math.round((item.progresso || 0) * 100) + '%'));
+    app.appendChild(linha);
+  }
+}
+
 function renderFeed(app) {
+  renderContinuarMobile(app);
   const titulo = state.view === 'favoritos' ? t('FAVORITOS_TITULO')
     : state.view === 'depois' ? t('VER_DEPOIS_TITULO')
       : state.filtroAutor ? t('FEED_DE', state.filtroAutor) : t('FEED_GERAL');
@@ -335,6 +359,12 @@ function renderFeed(app) {
     card.appendChild(acoes);
     app.appendChild(card);
   }
+  if (state.paginaFeed + 1 < state.totalPaginas) {
+    app.appendChild(botao(t('PAGINA_SEGUINTE'), () => {
+      state.paginaFeed++;
+      carregar();
+    }, 'largo'));
+  }
 }
 
 function renderUpload(app) {
@@ -343,6 +373,11 @@ function renderUpload(app) {
   const arquivo = el('input'); arquivo.type = 'file'; arquivo.id = 'arquivo'; arquivo.accept = '.txt,.md,.pdf,.epub,.mobi';
   const titulo = el('input'); titulo.type = 'text'; titulo.id = 'titulo'; titulo.maxLength = 120;
   const autor = el('input'); autor.type = 'text'; autor.id = 'autor-texto'; autor.maxLength = 120;
+  const genero = el('input'); genero.type = 'text'; genero.id = 'genero'; genero.maxLength = 60;
+  const serie = el('input'); serie.type = 'text'; serie.id = 'serie'; serie.maxLength = 80;
+  const volume = el('input'); volume.type = 'text'; volume.id = 'volume'; volume.maxLength = 20;
+  const ano = el('input'); ano.type = 'text'; ano.id = 'ano'; ano.maxLength = 10;
+  const tags = el('input'); tags.type = 'text'; tags.id = 'tags'; tags.maxLength = 300;
   const descricao = el('textarea'); descricao.id = 'descricao'; descricao.rows = 4; descricao.maxLength = 300;
   const imagem = el('input'); imagem.type = 'file'; imagem.id = 'imagem'; imagem.accept = 'image/*';
   const publico = el('input'); publico.type = 'checkbox'; publico.id = 'publico'; publico.checked = true;
@@ -352,6 +387,11 @@ function renderUpload(app) {
   app.appendChild(campo(t('ARQUIVO'), arquivo, t('FORMATOS')));
   app.appendChild(campo(t('TITULO'), titulo));
   app.appendChild(campo(t('AUTOR_TEXTO'), autor));
+  app.appendChild(campo(t('GENERO'), genero));
+  app.appendChild(campo(t('SERIE'), serie));
+  app.appendChild(campo(t('VOLUME'), volume));
+  app.appendChild(campo(t('ANO'), ano));
+  app.appendChild(campo(t('TAGS'), tags));
   const campoDesc = campo(t('DESCRICAO'), descricao);
   campoDesc.insertBefore(contador, descricao);
   app.appendChild(campoDesc);
@@ -368,7 +408,7 @@ function renderUpload(app) {
   });
 
   const botoes = el('div', 'botoes-form');
-  botoes.appendChild(botao(t('FAZER_UPLOAD'), () => fazerUpload(arquivo, titulo, autor, descricao, imagem, publico), 'primario largo'));
+  botoes.appendChild(botao(t('FAZER_UPLOAD'), () => fazerUpload(arquivo, titulo, autor, descricao, imagem, publico, genero, serie, volume, ano, tags), 'primario largo'));
   botoes.appendChild(botao(t('CANCELAR'), () => irPara('feed'), 'largo'));
   app.appendChild(botoes);
 }
@@ -409,16 +449,23 @@ function atualizarTemaMobile(area) {
   });
 }
 
+let indiceRotulosMobile = [];
+
 function preencherIndiceMobile(area, rotulos, selecionado) {
-  const sel = area.querySelector('.capitulo-lista');
-  if (!sel) return;
-  sel.textContent = '';
+  indiceRotulosMobile = rotulos;
+  const holder = area.querySelector('.sumario-lista');
+  if (!holder) return;
+  const filtro = (area.querySelector('.busca-sumario')?.value || '').trim().toLowerCase();
+  holder.textContent = '';
   rotulos.forEach((rotulo, i) => {
-    const o = el('option', null, rotulo);
-    o.value = String(i);
-    sel.appendChild(o);
+    if (filtro && !rotulo.toLowerCase().includes(filtro)) return;
+    const b = botao(rotulo, () => {
+      if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, i + 1);
+      else mostrarCapituloMobile(area, i);
+      area.querySelector('.sumario').hidden = true;
+    }, i === selecionado ? 'ativo' : null);
+    holder.appendChild(b);
   });
-  sel.value = String(selecionado);
 }
 
 function atualizarRodape(area) {
@@ -679,13 +726,18 @@ async function montarLeitor(area, livro) {
   const navegacao = el('div', 'leitor-capitulo');
   navegacao.appendChild(el('span', 'leitor-capitulo-titulo', ''));
   const controles = el('span');
-  const sel = el('select', 'capitulo-lista');
-  sel.addEventListener('change', () => {
-    const n = Number(sel.value);
-    if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, n + 1);
-    else mostrarCapituloMobile(area, n);
+  const botaoSumario = botao(t('SUMARIO'), () => {
+    const painel = area.querySelector('.sumario');
+    painel.hidden = !painel.hidden;
+    if (!painel.hidden) {
+      const busca = area.querySelector('.busca-sumario');
+      busca.value = '';
+      preencherIndiceMobile(area, indiceRotulosMobile,
+        state.conteudo?.tipo === 'pdfjs' ? state.paginaPdf - 1 : state.indiceCapitulo);
+      busca.focus();
+    }
   });
-  controles.appendChild(sel);
+  controles.appendChild(botaoSumario);
   controles.appendChild(botao('<<', () => {
     if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, state.paginaPdf - 1);
     else mostrarCapituloMobile(area, state.indiceCapitulo - 1);
@@ -697,6 +749,21 @@ async function montarLeitor(area, livro) {
   navegacao.appendChild(controles);
   navegacao.hidden = true;
   area.appendChild(navegacao);
+
+  const sumario = el('div', 'sumario');
+  sumario.hidden = true;
+  const cabecalhoSumario = el('div', 'sumario-cabecalho');
+  cabecalhoSumario.appendChild(el('b', null, t('SUMARIO')));
+  cabecalhoSumario.appendChild(botao('×', () => { sumario.hidden = true; }));
+  sumario.appendChild(cabecalhoSumario);
+  const buscaSumario = el('input', 'busca-sumario');
+  buscaSumario.type = 'search';
+  buscaSumario.placeholder = t('BUSCAR_NO_LIVRO');
+  buscaSumario.addEventListener('input', () => preencherIndiceMobile(area, indiceRotulosMobile,
+    state.conteudo?.tipo === 'pdfjs' ? state.paginaPdf - 1 : state.indiceCapitulo));
+  sumario.appendChild(buscaSumario);
+  sumario.appendChild(el('div', 'sumario-lista'));
+  area.appendChild(sumario);
 
   const corpo = el('div', 'leitor-corpo');
   area.appendChild(corpo);
@@ -947,7 +1014,7 @@ async function apagar(l) {
   } catch (e) { msg(tErro(e.message), !e.status); }
 }
 
-async function fazerUpload(arquivoInput, tituloInput, autorInput, descricaoInput, imagemInput, publicoInput) {
+async function fazerUpload(arquivoInput, tituloInput, autorInput, descricaoInput, imagemInput, publicoInput, generoInput, serieInput, volumeInput, anoInput, tagsInput) {
   const arquivo = arquivoInput.files[0];
   const imagem = imagemInput.files[0];
   if (!arquivo) return msg(t('ESCOLHA_ARQUIVO'));
@@ -967,6 +1034,11 @@ async function fazerUpload(arquivoInput, tituloInput, autorInput, descricaoInput
   if (imagem) dados.append('imagem', imagem);
   dados.append('title', tituloInput.value);
   dados.append('autor', autorInput.value);
+  dados.append('genero', generoInput.value);
+  dados.append('serie', serieInput.value);
+  dados.append('volume', volumeInput.value);
+  dados.append('ano', anoInput.value);
+  dados.append('tags', tagsInput.value);
   dados.append('description', descricaoInput.value);
   dados.append('isPublic', publicoInput.checked ? '1' : '0');
   dados.append('lang', idiomaAtual);
@@ -1067,9 +1139,12 @@ document.querySelectorAll('#nav-inferior button').forEach((b) => {
   });
 });
 
+let timerBuscaFeed = null;
 $('busca').addEventListener('input', () => {
-  state.busca = $('busca').value;
-  if (state.view === 'feed' || state.view === 'favoritos' || state.view === 'depois') render();
+  state.busca = $('busca').value.trim();
+  state.paginaFeed = 0;
+  clearTimeout(timerBuscaFeed);
+  timerBuscaFeed = setTimeout(() => carregar(), 400);
 });
 
 $('troca-imagem').addEventListener('change', async () => {
