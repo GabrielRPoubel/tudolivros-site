@@ -258,7 +258,7 @@ function renderAutores() {
     return;
   }
   for (const a of state.autores) {
-    const linha = no('a', 'usuario' + (state.filter === a.autor ? ' ativo' : null));
+    const linha = no('a', 'usuario' + (state.filter === a.autor ? ' ativo' : ''));
     linha.href = urlDoAutor(a.autor);
     linha.appendChild(document.createTextNode(a.autor + ' '));
     linha.appendChild(no('span', 'qtd', '[' + a.count + ']'));
