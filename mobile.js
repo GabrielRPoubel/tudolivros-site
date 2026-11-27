@@ -500,6 +500,7 @@ async function montarLeitor(area, livro) {
   state.conteudo = conteudo;
 
   if (conteudo.tipo === 'pdf') {
+    corpo.hidden = true; // evita o bloco vazio acima do PDF
     iframe.src = conteudo.pdfUrl;
     iframe.hidden = false;
     pdfLink.hidden = false;

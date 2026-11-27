@@ -172,8 +172,9 @@ footer p { margin: 2px 0; }
 
 /* ---------- PÁGINA DO LIVRO ---------- */
 .livro { max-width: 860px; margin: 10px auto; }
-.livro .capa { width: 260px; height: 260px; border: 1px solid #808080; object-fit: cover; display: block; margin: 10px auto; }
-.livro .sem-capa { width: 260px; height: 260px; border: 1px solid #666; display: flex; align-items: center; justify-content: center; margin: 10px auto; color: #666; }
+/* Capa = folha A4 (210x297), não quadrado. */
+.livro .capa { width: 220px; height: 311px; border: 1px solid #808080; object-fit: cover; display: block; margin: 10px auto; }
+.livro .sem-capa { width: 220px; height: 311px; border: 1px solid #666; display: flex; align-items: center; justify-content: center; margin: 10px auto; color: #666; }
 .livro h2 { text-align: center; font-size: 20px; margin: 6px 0; }
 .livro .autor { text-align: center; color: #b3b3b3; font-size: 12px; margin-bottom: 12px; }
 .livro .descricao { border: 1px dashed #666; padding: 8px; margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
@@ -225,8 +226,8 @@ footer p { margin: 2px 0; }
 .leitor-invertido .leitor-corpo,
 .leitor-invertido .leitor-iframe { filter: invert(1) hue-rotate(180deg); }
 .leitor-iframe {
-  display: block; width: 100%; height: 72vh; min-height: 420px;
-  border: 0; background: #000;
+  display: block; width: 100%; height: calc(100vh - 150px); min-height: 520px;
+  border: 0; background: #fff;
 }
 .leitor-pdf { padding: 10px; text-align: center; }
 .leitor-pdf a { font-size: 12px; }
@@ -247,7 +248,7 @@ footer p { margin: 2px 0; }
   .titulo { min-width: 0; }
   table.feed th, table.feed td { padding: 3px 4px; font-size: 12px; }
   .controles { margin-left: 0; }
-  .livro .capa, .livro .sem-capa { width: 100%; max-width: 260px; height: auto; aspect-ratio: 1 / 1; }
+  .livro .capa, .livro .sem-capa { width: 100%; max-width: 220px; height: auto; aspect-ratio: 210 / 297; }
   .leitor-corpo { padding: 14px 14px 30px; }
   .leitor-iframe { height: 68vh; min-height: 340px; }
 }
@@ -258,9 +259,10 @@ footer p { margin: 2px 0; }
 .aviso-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 12px; }
 .aviso-servidor button { min-height: 36px; }
 
-.crop-box { border: 1px solid #fff; padding: 10px; margin: 10px 0; max-width: 360px; }
+.crop-box { border: 1px solid #fff; padding: 10px; margin: 10px 0; max-width: 300px; }
 .crop-box p { margin: 0 0 8px; font-size: 12px; color: #b3b3b3; }
-#crop-canvas { display: block; width: 320px; height: 320px; max-width: 100%; background: #000; border: 1px solid #808080; cursor: grab; touch-action: none; }
+/* Moldura A4 (240x339), retrato. */
+#crop-canvas { display: block; width: 240px; height: 339px; max-width: 100%; background: #000; border: 1px solid #808080; cursor: grab; touch-action: none; }
 .crop-box label { display: block; margin: 10px 0; font-size: 12px; }
 .crop-box input[type=range] { width: 100%; accent-color: #fff; }
 .crop-box button { margin: 4px 4px 0 0; min-height: 34px; }

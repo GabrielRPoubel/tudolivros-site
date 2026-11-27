@@ -366,7 +366,9 @@
     const formato = livro.formato || (livro.originalName || '').split('.').pop().toLowerCase();
 
     if (formato === 'pdf') {
-      return { tipo: 'pdf', formato, pdfUrl: url, capitulos: [], total: 0 };
+      // Fragmentos aceitos pelo visualizador nativo: abre na página 1, largura ajustada.
+      const visualizador = url + (url.includes('#') ? '&' : '#') + 'view=FitH&page=1';
+      return { tipo: 'pdf', formato, pdfUrl: visualizador, capitulos: [], total: 0 };
     }
     if (formato === 'epub') {
       const capitulos = await epubParaCapitulos(abrirZip(buf));

@@ -195,6 +195,8 @@ async function configurarLeitor() {
   }
 
   if (conteudo.tipo === 'pdf') {
+    // O corpo de texto fica vazio no PDF: esconde para nao deixar um bloco preto.
+    $('leitor-corpo').hidden = true;
     const iframe = $('leitor-iframe');
     iframe.src = conteudo.pdfUrl;
     iframe.hidden = false;

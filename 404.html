@@ -8,6 +8,9 @@
     var caminho = location.pathname;
     var raiz = caminho.indexOf('/tudolivros-site') === 0 ? '/tudolivros-site/' : '/';
     document.write('<base href="' + raiz + '">');
+    // Escritos pelo próprio script para o pré-carregador não buscar caminhos errados.
+    document.write('<link rel="icon" type="image/png" href="' + raiz + 'favicon.png">');
+    document.write('<link rel="stylesheet" href="' + raiz + 'styles.css?v=20261126c">');
   </script>
   <script>
     // Celular que abre /autor/titulo cai direto na versão mobile.
@@ -28,8 +31,6 @@
       location.replace(raiz + 'mobile.html?' + q.toString());
     })();
   </script>
-  <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="styles.css?v=20261126b">
 </head>
 <body>
 
@@ -107,8 +108,10 @@
 <input id="troca-imagem-ep" type="file" accept="image/*" hidden>
 <footer class="aviso-legal" data-i18n="AVISO_LEGAL">© 2026 TUDOLIVROS. Todo o conteúdo publicado é de inteira responsabilidade de quem o publicou.</footer>
 
-<script src="i18n.js?v=20261126b"></script>
-<script src="reader.js?v=20261126b"></script>
-<script src="livro.js?v=20261126b"></script>
+<script>
+  ['i18n.js', 'reader.js', 'livro.js'].forEach(function (arquivo) {
+    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261126c"></scr' + 'ipt>');
+  });
+</script>
 </body>
 </html>

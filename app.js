@@ -569,40 +569,49 @@ function desenharRecorte() {
   if (!cropEstado) return;
   const canvas = $('crop-canvas');
   const ctx = canvas.getContext('2d');
-  const tamanho = canvas.width;
+  const larguraCanvas = canvas.width;
+  const alturaCanvas = canvas.height;
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, tamanho, tamanho);
+  ctx.fillRect(0, 0, larguraCanvas, alturaCanvas);
   const { imagem, escala, x, y } = cropEstado;
-  const base = Math.max(tamanho / imagem.naturalWidth, tamanho / imagem.naturalHeight) * escala;
+  const base = Math.max(larguraCanvas / imagem.naturalWidth, alturaCanvas / imagem.naturalHeight) * escala;
   const largura = imagem.naturalWidth * base;
   const altura = imagem.naturalHeight * base;
-  ctx.drawImage(imagem, (tamanho - largura) / 2 + x, (tamanho - altura) / 2 + y, largura, altura);
+  ctx.drawImage(imagem, (larguraCanvas - largura) / 2 + x, (alturaCanvas - altura) / 2 + y, largura, altura);
   ctx.strokeStyle = '#fff';
-  ctx.strokeRect(0.5, 0.5, tamanho - 1, tamanho - 1);
+  ctx.strokeRect(0.5, 0.5, larguraCanvas - 1, alturaCanvas - 1);
 }
 
 function aplicarRecorte() {
   if (!cropEstado) return;
+  // A4 em 96 DPI: 210 x 297 mm -> 794 x 1123 px (retrato).
   const saida = document.createElement('canvas');
-  saida.width = 512; saida.height = 512;
+  saida.width = 794; saida.height = 1123;
   const ctx = saida.getContext('2d');
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, saida.width, saida.height);
   const { imagem, escala, x, y } = cropEstado;
-  const proporcao = 512 / $('crop-canvas').width;
-  const base = Math.max(512 / imagem.naturalWidth, 512 / imagem.naturalHeight) * escala;
+  const proporcaoX = saida.width / $('crop-canvas').width;
+  const proporcaoY = saida.height / $('crop-canvas').height;
+  const base = Math.max(saida.width / imagem.naturalWidth, saida.height / imagem.naturalHeight) * escala;
   const largura = imagem.naturalWidth * base;
   const altura = imagem.naturalHeight * base;
-  ctx.drawImage(imagem, (512 - largura) / 2 + x * proporcao, (512 - altura) / 2 + y * proporcao, largura, altura);
+  ctx.drawImage(
+    imagem,
+    (saida.width - largura) / 2 + x * proporcaoX,
+    (saida.height - altura) / 2 + y * proporcaoY,
+    largura, altura
+  );
 
+  // JPEG mantém a capa A4 abaixo do limite de 1 MB.
   saida.toBlob((blob) => {
-    const recortada = new File([blob], 'capa-recortada.png', { type: 'image/png' });
+    const recortada = new File([blob], 'capa-recortada.jpg', { type: 'image/jpeg' });
     const transferencia = new DataTransfer();
     transferencia.items.add(recortada);
     $('imagem').files = transferencia.files;
     $('crop-box').hidden = true;
     msg(t('IMG_RECORTADA'));
-  }, 'image/png');
+  }, 'image/jpeg', 0.88);
 }
 
 async function fazerUpload() {
