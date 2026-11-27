@@ -231,9 +231,15 @@ footer p { margin: 2px 0; }
   font-family: Georgia, "Times New Roman", serif;
 }
 .leitor-invertido .leitor-corpo,
-.leitor-invertido .leitor-iframe,
-.leitor-invertido .pdf-moldura { filter: invert(1) hue-rotate(180deg); }
-.pdf-moldura { background: #fff; }
+.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
+
+/* O plugin de PDF do navegador ignora filter no iframe. Uma camada com
+   mix-blend-mode: difference inverte os pixels já compostos na tela. */
+.pdf-moldura { position: relative; isolation: isolate; background: #fff; }
+.pdf-moldura iframe { display: block; width: 100%; height: calc(100vh - 150px); min-height: 520px; border: 0; }
+.pdf-camada { position: absolute; inset: 0; pointer-events: none; display: none; }
+.leitor-invertido .pdf-camada { display: block; background: #fff; mix-blend-mode: difference; }
+.leitor-conforto .pdf-camada { display: block; background: #f2e8d5; mix-blend-mode: multiply; opacity: .8; }
 .leitor-iframe {
   display: block; width: 100%; height: calc(100vh - 150px); min-height: 520px;
   border: 0; background: #fff;

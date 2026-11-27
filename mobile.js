@@ -495,9 +495,14 @@ function atualizarTemaMobile(area) {
 function aplicarFiltroPdfMobile(area) {
   const filtro = state.prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
     : state.prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
-  area.querySelectorAll('.pdf-pagina, .leitor-iframe, .pdf-moldura').forEach((el) => {
-    el.style.filter = filtro;
-  });
+  area.querySelectorAll('.pdf-pagina').forEach((el) => { el.style.filter = filtro; });
+  if (state.modoPdfNativo && !area.querySelector('.pdf-camada')) {
+    const iframe = area.querySelector('.leitor-iframe');
+    const moldura = el('div', 'pdf-moldura');
+    area.insertBefore(moldura, area.querySelector('.leitor-rodape'));
+    moldura.appendChild(iframe);
+    moldura.appendChild(el('div', 'pdf-camada'));
+  }
 }
 
 let indiceRotulosMobile = [];
@@ -623,6 +628,10 @@ function usarPdfNativoMobile(area, livro) {
   }
   iframe.hidden = false;
   iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
+  const moldura = el('div', 'pdf-moldura');
+  area.insertBefore(moldura, area.querySelector('.leitor-rodape'));
+  moldura.appendChild(iframe);
+  moldura.appendChild(el('div', 'pdf-camada'));
 
   const holder = area.querySelector('.leitor-pdf');
   if (holder) {

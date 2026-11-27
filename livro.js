@@ -135,9 +135,14 @@ function atualizarBotoesTema() {
 function aplicarFiltroPdf() {
   const filtro = prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
     : prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
-  document.querySelectorAll('.pdf-pagina, .leitor-iframe, .pdf-moldura').forEach((el) => {
-    el.style.filter = filtro;
-  });
+  document.querySelectorAll('.pdf-pagina').forEach((el) => { el.style.filter = filtro; });
+  if (modoPdfNativo && !document.querySelector('.pdf-camada')) {
+    const iframe = $('leitor-iframe');
+    const moldura = no('div', 'pdf-moldura');
+    iframe.parentNode.insertBefore(moldura, iframe);
+    moldura.appendChild(iframe);
+    moldura.appendChild(no('div', 'pdf-camada'));
+  }
 }
 
 function salvarTema(tema) {
@@ -247,6 +252,10 @@ function usarPdfNativo() {
   const iframe = $('leitor-iframe');
   iframe.hidden = false;
   iframe.src = conteudo.pdfUrl + '#view=FitH&page=' + paginaPdf;
+  const moldura = no('div', 'pdf-moldura');
+  iframe.parentNode.insertBefore(moldura, iframe);
+  moldura.appendChild(iframe);
+  moldura.appendChild(no('div', 'pdf-camada'));
   $('leitor-pdf').hidden = false;
   const abrir = $('abrir-pdf');
   abrir.href = conteudo.pdfUrl + '#page=' + paginaPdf;
