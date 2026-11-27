@@ -1,0 +1,898 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const R = window.TudolivrosReader;
+
+const SITE_DOMAINS = ['gabrielrpoubel.github.io'];
+let API_BASES = SITE_DOMAINS.includes(location.hostname.toLowerCase())
+  ? ['http://localhost:3001', 'http://127.0.0.1:3001'] : [''];
+let API_BASE = API_BASES[0];
+let TUNNEL_URL = '';
+let TUNNEL_PROXY = '';
+
+async function descobrirApi() {
+  if (!SITE_DOMAINS.includes(location.hostname.toLowerCase())) return;
+  try {
+    const resposta = await fetch('/tunnel-url.json', { cache: 'no-store' });
+    if (resposta.ok) {
+      const dados = await resposta.json();
+      TUNNEL_URL = dados.url && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(dados.url) ? dados.url : '';
+      TUNNEL_PROXY = dados.proxy && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(dados.proxy) ? dados.proxy : '';
+    }
+  } catch (_) { /* sem URL publicada */ }
+  API_BASES = [];
+  if (TUNNEL_PROXY) API_BASES.push(TUNNEL_PROXY);
+  if (TUNNEL_URL) API_BASES.push(TUNNEL_URL);
+  API_BASES.push('http://localhost:3001', 'http://127.0.0.1:3001');
+  API_BASE = API_BASES[0];
+}
+
+const state = {
+  token: localStorage.getItem('tudolivros_token') || '',
+  me: null,
+  livros: [],
+  favoritos: [],
+  depois: [],
+  view: 'feed',
+  filtroAutor: new URLSearchParams(location.search).get('autor') || null,
+  busca: '',
+  imagemPara: null,
+  livro: null,
+  querUpload: false,
+  prefs: R.lerPreferencias(),
+  conteudo: null,
+  indiceCapitulo: 0,
+  timerProgresso: null,
+  autorSlug: '',
+};
+
+function msg(texto, erro) {
+  const el = $('status');
+  el.textContent = erro ? t('INDISPONIVEL') : texto;
+  el.style.color = erro ? '#fff' : '#b3b3b3';
+}
+
+async function api(caminho, opcoes = {}, revalidar = true) {
+  const headers = Object.assign({}, opcoes.headers || {});
+  if (state.token) headers.Authorization = 'Bearer ' + state.token;
+  if (opcoes.body && !(opcoes.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+
+  let ultimoErro = null;
+  for (const base of API_BASES) {
+    try {
+      const init = { ...opcoes, headers };
+      if (noSite() && /^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base)) {
+        init.targetAddressSpace = 'loopback';
+      }
+      const resposta = await fetch(base + caminho, init);
+      let dados = {};
+      try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
+      if (!resposta.ok) {
+        const erro = new Error(dados.error || 'ERRO HTTP ' + resposta.status);
+        erro.status = resposta.status;
+        throw erro;
+      }
+      return dados;
+    } catch (e) {
+      if (e.status) throw e;
+      ultimoErro = e;
+    }
+  }
+  if (noSite() && revalidar) {
+    const anterior = API_BASES.join('|');
+    await descobrirApi();
+    if (API_BASES.join('|') !== anterior) return api(caminho, opcoes, false);
+  }
+  throw ultimoErro || new Error('FALHA DE REDE');
+}
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+function botao(texto, acao, classe) {
+  const b = el('button', 'btn' + (classe ? ' ' + classe : ''), texto);
+  b.type = 'button';
+  b.addEventListener('click', acao);
+  return b;
+}
+
+function icone(tipo, preenchido) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', preenchido ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+
+  if (tipo === 'star') {
+    const forma = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    forma.setAttribute('points', '12,2 15,9 22,9.5 17,14 18.5,21 12,17 5.5,21 7,14 2,9.5 9,9');
+    svg.appendChild(forma);
+  } else {
+    const circulo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circulo.setAttribute('cx', '12'); circulo.setAttribute('cy', '12'); circulo.setAttribute('r', '9');
+    const ponteiros = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    ponteiros.setAttribute('d', 'M12 7v5l3 2');
+    svg.appendChild(circulo);
+    svg.appendChild(ponteiros);
+  }
+  return svg;
+}
+
+function linkTexto(texto, href, classe) {
+  const a = el('a', classe || null, texto);
+  a.href = href;
+  return a;
+}
+
+function campo(rotulo, controle, dicaTexto) {
+  const label = el('label', 'campo');
+  label.appendChild(el('span', null, rotulo));
+  label.appendChild(controle);
+  if (dicaTexto) label.appendChild(el('small', 'contador', dicaTexto));
+  label.htmlFor = controle.id;
+  return label;
+}
+
+function medida(l) {
+  if (l.paginas) return t('PAGINAS', l.paginas);
+  return t('PALAVRAS', l.palavras || 0);
+}
+
+function noSite() {
+  return SITE_DOMAINS.includes(location.hostname.toLowerCase());
+}
+
+function urlLivro(l) {
+  const p = new URLSearchParams();
+  p.set('lang', idiomaAtual);
+  if (noSite()) p.set('mobile', '1');
+  return '/mobile/' + encodeURIComponent(R.slug(l.autor || 'desconhecido'))
+    + '/' + encodeURIComponent(R.slug(l.title)) + '?' + p.toString();
+}
+
+function urlInicio() {
+  const p = new URLSearchParams();
+  p.set('lang', idiomaAtual);
+  if (noSite()) p.set('mobile', '1');
+  return '/mobile.html?' + p.toString();
+}
+
+function urlAutor(autor) {
+  const p = new URLSearchParams();
+  p.set('lang', idiomaAtual);
+  p.set('autor', autor);
+  if (noSite()) p.set('mobile', '1');
+  return '/mobile.html?' + p.toString();
+}
+
+function caminhos() {
+  const ep = new URLSearchParams(location.search).get('ep');
+  if (ep) return ep.split('/').filter(Boolean);
+  const partes = location.pathname.split('/').filter(Boolean);
+  if (partes[0] === 'mobile') partes.shift();
+  return partes;
+}
+
+function aplicarTraducao() {
+  document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
+  $('busca').placeholder = t('BUSCA');
+  document.documentElement.lang = idiomaAtual;
+  document.querySelectorAll('.menu-idioma button').forEach((b) => {
+    b.classList.toggle('ativo', b.dataset.lang === idiomaAtual);
+  });
+  $('btn-idioma').setAttribute('aria-expanded', String(!$('menu-idioma').hidden));
+  document.documentElement.classList.remove('aguardando-idioma');
+}
+
+function atualizarCabecalho() {
+  const ep = state.view === 'livro';
+  const formulario = state.view === 'upload' || state.view === 'conta';
+  $('btn-voltar').hidden = !(ep || formulario);
+  $('busca-box').hidden = ep || formulario;
+  $('nav-inferior').hidden = ep;
+  document.body.classList.toggle('com-nav', !ep);
+
+  const titulos = {
+    feed: 'TUDOLIVROS', favoritos: t('FAVORITOS'), depois: t('VER_DEPOIS'),
+    upload: t('UPLOAD'), conta: state.me ? t('CONTA') : t('ENTRAR'), livro: 'TUDOLIVROS',
+  };
+  $('titulo-app').textContent = titulos[state.view] || 'TUDOLIVROS';
+
+  document.querySelectorAll('#nav-inferior button').forEach((b) => {
+    b.hidden = b.dataset.aba === 'upload' && !state.me;
+    b.classList.toggle('ativo', b.dataset.aba === state.view);
+  });
+}
+
+function irPara(view) {
+  if (view === 'upload' && !state.me) view = 'conta';
+  if (view === 'conta' || view === 'upload') msg('');
+  state.livro = null;
+  state.conteudo = null;
+  state.view = view;
+  if (view !== 'livro') state.livro = null;
+  $('menu-idioma').hidden = true;
+  $('btn-idioma').setAttribute('aria-expanded', 'false');
+  window.scrollTo(0, 0);
+  render();
+}
+
+function render() {
+  atualizarCabecalho();
+  const app = $('app');
+  app.textContent = '';
+  if (state.view === 'upload') return renderUpload(app);
+  if (state.view === 'conta') return renderConta(app);
+  if (state.view === 'livro') return renderLivro(app);
+  return renderFeed(app);
+}
+
+async function carregar(inicial) {
+  try {
+    const lang = state.view === 'favoritos' || state.view === 'depois' ? 'all' : idiomaAtual;
+    const filtro = state.filtroAutor ? '&autor=' + encodeURIComponent(state.filtroAutor) : '';
+    const [eu, livros] = await Promise.all([api('/api/me'), api('/api/livros?lang=' + lang + filtro)]);
+    state.me = eu.user;
+    state.favoritos = eu.favoritos || [];
+    state.depois = eu.depois || [];
+    state.livros = livros;
+    if (caminhos().length >= 2) {
+      state.view = 'livro';
+      $('app').textContent = '';
+      atualizarCabecalho();
+      await renderLivro($('app'));
+    } else {
+      render();
+    }
+    if (inicial) msg(state.me ? t('TERCEIROS') : t('CRIAR_CONTA_DICA'));
+  } catch (e) {
+    msg(t('FALHA_CARREGAR', e.message), true);
+  }
+}
+
+function listaVisivel() {
+  let lista = state.livros.slice();
+  if (state.view === 'favoritos') lista = lista.filter((l) => state.favoritos.includes(l.id));
+  if (state.view === 'depois') lista = lista.filter((l) => state.depois.includes(l.id));
+  const q = state.busca.trim().toLowerCase();
+  if (q) {
+    lista = lista.filter((l) =>
+      (l.title + ' ' + (l.description || '') + ' ' + l.autor).toLowerCase().includes(q));
+  }
+  return lista.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+function renderFeed(app) {
+  const titulo = state.view === 'favoritos' ? t('FAVORITOS_TITULO')
+    : state.view === 'depois' ? t('VER_DEPOIS_TITULO')
+      : state.filtroAutor ? t('FEED_DE', state.filtroAutor) : t('FEED_GERAL');
+
+  const linha = el('div', 'secao-linha');
+  linha.appendChild(el('p', 'secao-titulo', titulo));
+  if (state.filtroAutor || state.view !== 'feed') {
+    linha.appendChild(botao(t('VOLTAR_GERAL'), () => {
+      state.filtroAutor = null; state.view = 'feed'; carregar();
+    }));
+  }
+  app.appendChild(linha);
+
+  const lista = listaVisivel();
+  if (lista.length === 0) {
+    app.appendChild(el('div', 'vazio', t('VAZIO')));
+    return;
+  }
+
+  for (const l of lista) {
+    const card = el('div', 'card');
+    card.appendChild(linkTexto(l.title, urlLivro(l), 'card-titulo'));
+
+    const meta = el('div', 'card-meta');
+    meta.appendChild(linkTexto(t('TEXTO_DE', l.autor), urlAutor(l.autor)));
+    meta.appendChild(document.createTextNode(' · ' + medida(l)));
+    meta.appendChild(document.createTextNode(' · [' + String(l.formato || '').toUpperCase() + ']'));
+    if (!l.isPublic) meta.appendChild(document.createTextNode(' · ' + t('PRIVADO')));
+    card.appendChild(meta);
+
+    const acoes = el('div', 'acoes');
+    acoes.appendChild(linkTexto(t('LER'), urlLivro(l), 'btn'));
+    acoes.appendChild(botao(t('DOWNLOAD'), () => baixar(l)));
+
+    if (state.me) {
+      const fav = botao(state.favoritos.includes(l.id) ? '\u2605' : '\u2606',
+        () => marcar(l, 'favorito'), state.favoritos.includes(l.id) ? 'ativo' : '');
+      fav.setAttribute('aria-label', t('FAVORITO_TITLE'));
+      acoes.appendChild(fav);
+
+      const dep = botao(state.depois.includes(l.id) ? '\u25f7' : '\u2314',
+        () => marcar(l, 'depois'), state.depois.includes(l.id) ? 'ativo' : '');
+      dep.setAttribute('aria-label', t('DEPOIS_TITLE'));
+      acoes.appendChild(dep);
+    }
+
+    if (l.mine || (state.me && state.me.mod)) {
+      acoes.appendChild(botao(t('RENOMEAR'), () => renomear(l)));
+      acoes.appendChild(botao(t('AUTOR_EDITAR'), () => trocarAutor(l)));
+      acoes.appendChild(botao(l.isPublic ? t('PRIVADO_BTN') : t('PUBLICO_BTN'), () => alternar(l)));
+      acoes.appendChild(botao(t('IMAGEM_EDITAR'), () => {
+        state.imagemPara = l.id; $('troca-imagem').value = ''; $('troca-imagem').click();
+      }));
+      acoes.appendChild(botao(t('APAGAR'), () => apagar(l)));
+    }
+    card.appendChild(acoes);
+    app.appendChild(card);
+  }
+}
+
+function renderUpload(app) {
+  app.appendChild(el('p', 'secao-titulo', t('NOVO_LIVRO')));
+
+  const arquivo = el('input'); arquivo.type = 'file'; arquivo.id = 'arquivo'; arquivo.accept = '.txt,.md,.pdf,.epub,.mobi';
+  const titulo = el('input'); titulo.type = 'text'; titulo.id = 'titulo'; titulo.maxLength = 120;
+  const autor = el('input'); autor.type = 'text'; autor.id = 'autor-texto'; autor.maxLength = 120;
+  const descricao = el('textarea'); descricao.id = 'descricao'; descricao.rows = 4; descricao.maxLength = 300;
+  const imagem = el('input'); imagem.type = 'file'; imagem.id = 'imagem'; imagem.accept = 'image/*';
+  const publico = el('input'); publico.type = 'checkbox'; publico.id = 'publico'; publico.checked = true;
+  const contador = el('small', 'contador', t('RESTANTES', 300));
+  contador.id = 'descricao-contador';
+
+  app.appendChild(campo(t('ARQUIVO'), arquivo, t('FORMATOS')));
+  app.appendChild(campo(t('TITULO'), titulo));
+  app.appendChild(campo(t('AUTOR_TEXTO'), autor));
+  const campoDesc = campo(t('DESCRICAO'), descricao);
+  campoDesc.insertBefore(contador, descricao);
+  app.appendChild(campoDesc);
+  app.appendChild(campo(t('IMAGEM'), imagem));
+
+  const check = el('label', 'campo check');
+  check.appendChild(publico);
+  check.appendChild(el('span', null, t('PUBLICO')));
+  check.htmlFor = 'publico';
+  app.appendChild(check);
+
+  descricao.addEventListener('input', () => {
+    contador.textContent = t('RESTANTES', 300 - descricao.value.length);
+  });
+
+  const botoes = el('div', 'botoes-form');
+  botoes.appendChild(botao(t('FAZER_UPLOAD'), () => fazerUpload(arquivo, titulo, autor, descricao, imagem, publico), 'primario largo'));
+  botoes.appendChild(botao(t('CANCELAR'), () => irPara('feed'), 'largo'));
+  app.appendChild(botoes);
+}
+
+function renderConta(app) {
+  if (!state.me) {
+    app.appendChild(el('p', 'dica', t('DICA_LOGIN')));
+
+    const usuario = el('input'); usuario.type = 'text'; usuario.id = 'login-usuario'; usuario.maxLength = 24; usuario.autocomplete = 'username';
+    const senha = el('input'); senha.type = 'password'; senha.id = 'senha-usuario'; senha.maxLength = 128; senha.autocomplete = 'current-password';
+    app.appendChild(campo(t('LOGIN'), usuario));
+    app.appendChild(campo(t('SENHA'), senha));
+
+    const botoes = el('div', 'botoes-form');
+    botoes.appendChild(botao(t('ENTRAR'), () => autenticar('/api/login', usuario, senha), 'primario largo'));
+    botoes.appendChild(botao(t('CRIAR_CONTA'), () => autenticar('/api/register', usuario, senha), 'largo'));
+    app.appendChild(botoes);
+    app.appendChild(el('p', 'dica', t('SEM_RECUPERACAO')));
+    setTimeout(() => usuario.focus(), 0);
+    return;
+  }
+
+  app.appendChild(el('p', 'secao-titulo', t('TROCAR_SENHA')));
+  const atual = el('input'); atual.type = 'password'; atual.id = 'senha-atual';
+  const nova = el('input'); nova.type = 'password'; nova.id = 'senha-nova';
+  app.appendChild(campo(t('SENHA_ATUAL'), atual));
+  app.appendChild(campo(t('NOVA_SENHA'), nova));
+  const botoes = el('div', 'botoes-form');
+  botoes.appendChild(botao(t('CONFIRMAR'), () => trocarSenha(atual, nova), 'primario largo'));
+  botoes.appendChild(botao(t('SAIR'), sair, 'largo'));
+  app.appendChild(botoes);
+}
+
+function atualizarTemaMobile(area) {
+  R.aplicarPreferencias(area, state.prefs);
+  area.querySelectorAll('[data-tema]').forEach((b) => {
+    b.classList.toggle('selecionado', b.dataset.tema === state.prefs.tema);
+  });
+}
+
+function mostrarCapituloMobile(area, indice) {
+  if (!state.conteudo || state.conteudo.tipo !== 'texto') return;
+  const caps = state.conteudo.capitulos;
+  if (typeof indice === 'number') state.indiceCapitulo = indice;
+  state.indiceCapitulo = Math.max(0, Math.min(caps.length - 1, state.indiceCapitulo));
+  const cap = caps[state.indiceCapitulo];
+  const corpo = area.querySelector('.leitor-corpo');
+  corpo.textContent = '';
+  const doc = new DOMParser().parseFromString(cap.html, 'text/html');
+  Array.from(doc.body.childNodes).forEach((n) => corpo.appendChild(document.importNode(n, true)));
+  const tituloCap = area.querySelector('.leitor-capitulo-titulo');
+  if (tituloCap) tituloCap.textContent = t('CAPITULO', state.indiceCapitulo + 1, cap.titulo);
+  const ant = area.querySelector('.cap-anterior');
+  const prox = area.querySelector('.cap-proximo');
+  if (ant) ant.disabled = state.indiceCapitulo === 0;
+  if (prox) prox.disabled = state.indiceCapitulo === caps.length - 1;
+  enviarProgresso(0);
+  atualizarRodape(area, 0);
+}
+
+function atualizarRodape(area, pct) {
+  const rodape = area.querySelector('.leitor-rodape');
+  if (rodape) rodape.textContent = t('PROGRESSO', pct);
+}
+
+function enviarProgresso(valor) {
+  if (!state.token || !state.livro) return;
+  clearTimeout(state.timerProgresso);
+  state.timerProgresso = setTimeout(async () => {
+    try {
+      await api('/api/livros/' + encodeURIComponent(state.livro.id) + '/progresso', {
+        method: 'POST', body: JSON.stringify({ progresso: valor }),
+      });
+    } catch (_) { /* progresso é detalhe */ }
+  }, 900);
+}
+
+async function montarLeitor(area, livro) {
+  area.hidden = false;
+  area.appendChild(el('p', 'secao-titulo', t('LEITOR')));
+
+  const barra = el('div', 'leitor-barra');
+  [['normal', 'TEMA_NORMAL'], ['conforto', 'TEMA_CONFORTO'], ['invertido', 'TEMA_INVERSO']]
+    .forEach(([tema, chave]) => {
+      const b = botao(t(chave), () => {
+        state.prefs.tema = state.prefs.tema === tema ? 'normal' : tema;
+        R.salvarPreferencias(state.prefs);
+        atualizarTemaMobile(area);
+      }, 'selecionado');
+      b.dataset.tema = tema;
+      barra.appendChild(b);
+    });
+  barra.appendChild(botao(t('FONTE_MENOR'), () => {
+    state.prefs.tamanho = Math.max(13, state.prefs.tamanho - 2);
+    R.salvarPreferencias(state.prefs); R.aplicarPreferencias(area, state.prefs);
+  }));
+  barra.appendChild(botao(t('FONTE_MAIOR'), () => {
+    state.prefs.tamanho = Math.min(30, state.prefs.tamanho + 2);
+    R.salvarPreferencias(state.prefs); R.aplicarPreferencias(area, state.prefs);
+  }));
+  barra.appendChild(el('span', 'contador', '[' + String(livro.formato || '').toUpperCase() + ']'));
+  area.appendChild(barra);
+
+  const navegacao = el('div', 'leitor-capitulo');
+  navegacao.appendChild(el('span', 'leitor-capitulo-titulo', ''));
+  const botoesCap = el('span');
+  const ant = botao('<<', () => mostrarCapituloMobile(area, state.indiceCapitulo - 1), 'cap-anterior');
+  const prox = botao('>>', () => mostrarCapituloMobile(area, state.indiceCapitulo + 1), 'cap-proximo');
+  botoesCap.appendChild(ant); botoesCap.appendChild(prox);
+  navegacao.appendChild(botoesCap);
+  navegacao.hidden = true;
+  area.appendChild(navegacao);
+
+  const corpo = el('div', 'leitor-corpo');
+  area.appendChild(corpo);
+  const iframe = el('iframe', 'leitor-iframe');
+  iframe.title = 'Leitor de PDF';
+  iframe.hidden = true;
+  area.appendChild(iframe);
+  const pdfLink = el('div', 'leitor-pdf');
+  pdfLink.hidden = true;
+  area.appendChild(pdfLink);
+  const rodape = el('div', 'leitor-rodape', '');
+  area.appendChild(rodape);
+  atualizarTemaMobile(area);
+
+  let conteudo;
+  try {
+    conteudo = await R.carregar(livro, API_BASE, state.token);
+  } catch (e) {
+    corpo.appendChild(el('div', 'vazio', t('ERRO_LEITURA', e.message)));
+    return;
+  }
+  state.conteudo = conteudo;
+
+  if (conteudo.tipo === 'pdf') {
+    iframe.src = conteudo.pdfUrl;
+    iframe.hidden = false;
+    pdfLink.hidden = false;
+    const a = linkTexto(t('ABRIR_PDF'), conteudo.pdfUrl);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    pdfLink.appendChild(a);
+    rodape.textContent = livro.paginas ? t('PAGINAS', livro.paginas) : '';
+    return;
+  }
+
+  navegacao.hidden = conteudo.capitulos.length < 2;
+  state.indiceCapitulo = 0;
+  mostrarCapituloMobile(area);
+
+  let progressoInicial = 0;
+  if (state.token) {
+    try { progressoInicial = (await api('/api/livros/' + encodeURIComponent(livro.id) + '/progresso')).progresso || 0; }
+    catch (_) { /* segue */ }
+  }
+  let timer = null;
+  corpo.addEventListener('scroll', () => {
+    const maximo = corpo.scrollHeight - corpo.clientHeight;
+    const pct = maximo > 4 ? Math.min(100, Math.round((corpo.scrollTop / maximo) * 100)) : 100;
+    atualizarRodape(area, pct);
+    clearTimeout(timer);
+    timer = setTimeout(() => enviarProgresso(pct / 100), 300);
+  });
+  if (progressoInicial > 0) {
+    requestAnimationFrame(() => {
+      const maximo = corpo.scrollHeight - corpo.clientHeight;
+      if (maximo > 4) corpo.scrollTop = maximo * Math.min(1, progressoInicial);
+    });
+  }
+}
+
+async function renderLivro(app) {
+  const partes = caminhos();
+  const autorSlug = decodeURIComponent(partes[0] || '');
+  const tituloSlug = decodeURIComponent(partes.slice(1).join('/'));
+  state.autorSlug = autorSlug;
+  const [resultado, info] = await Promise.all([api('/api/livros?lang=all'), api('/api/me')]);
+  const livro = resultado.find((l) => R.slug(l.autor) === autorSlug && R.slug(l.title) === tituloSlug);
+  if (!livro) {
+    msg(t('SEM_LIVRO'));
+    return;
+  }
+  state.livro = livro;
+  state.me = info.user;
+  state.favoritos = info.favoritos || [];
+  state.depois = info.depois || [];
+
+  const capas = el('div', 'capas');
+  if (livro.image) {
+    const img = el('img', 'capa');
+    img.src = API_BASE + '/api/imagem/' + encodeURIComponent(livro.image);
+    img.alt = livro.title;
+    capas.appendChild(img);
+  } else {
+    capas.appendChild(el('div', 'sem-capa', t('SEM_IMAGEM')));
+  }
+  app.appendChild(capas);
+  app.appendChild(el('h2', 'ep-titulo', livro.title));
+
+  const autorLinha = el('p', 'ep-autor');
+  autorLinha.appendChild(linkTexto(t('TEXTO_DE', livro.autor), urlAutor(livro.autor)));
+  autorLinha.appendChild(document.createTextNode(' · ' + medida(livro)));
+  if (livro.tempoLeitura) autorLinha.appendChild(document.createTextNode(' · ' + t('MIN_LEITURA', livro.tempoLeitura)));
+  app.appendChild(autorLinha);
+  app.appendChild(el('div', 'ep-descricao', livro.description || t('SEM_DESCRICAO')));
+
+  const area = el('div', 'leitor-area');
+  area.hidden = true;
+  app.appendChild(area);
+  await montarLeitor(area, livro);
+
+  const sequencia = resultado.filter((l) => R.slug(l.autor) === autorSlug).sort((a, b) => b.createdAt - a.createdAt);
+  const i = sequencia.findIndex((l) => l.id === livro.id);
+  const nav = el('div', 'ep-navegacao');
+  if (i > 0) nav.appendChild(linkTexto(t('ULTIMO'), urlLivro(sequencia[i - 1])));
+  if (i >= 0 && i < sequencia.length - 1) nav.appendChild(linkTexto(t('PROXIMO'), urlLivro(sequencia[i + 1])));
+  app.appendChild(nav);
+
+  if (state.me && (livro.mine || state.me.mod)) {
+    const acoes = el('div', 'ep-acoes');
+    acoes.appendChild(botao(t('TROCAR_IMG'), () => {
+      state.imagemPara = livro.id; $('troca-imagem').value = ''; $('troca-imagem').click();
+    }));
+    if (livro.image) {
+      acoes.appendChild(botao(t('REMOVER_IMG'), async () => {
+        try {
+          await api('/api/livros/' + encodeURIComponent(livro.id) + '/image', { method: 'DELETE' });
+          msg(t('IMG_REMOVIDA')); carregar();
+        } catch (e) { msg(tErro(e.message), !e.status); }
+      }));
+    }
+    acoes.appendChild(botao(t('AUTOR_EDITAR'), async () => {
+      const novo = prompt(t('NOVO_AUTOR'), livro.autor);
+      if (!novo || !novo.trim()) return;
+      try {
+        await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
+        location.reload();
+      } catch (e) { msg(tErro(e.message), !e.status); }
+    }));
+    if (state.me.mod) {
+      acoes.appendChild(botao(t('APAGAR_LIVRO'), async () => {
+        if (!confirm(t('APAGAR_LIVRO_CONFIRMA'))) return;
+        try {
+          await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'DELETE' });
+          location.href = urlInicio();
+        } catch (e) { msg(tErro(e.message), !e.status); }
+      }));
+    }
+    app.appendChild(acoes);
+  }
+
+  app.appendChild(el('p', 'secao-titulo', t('COMENTARIOS')));
+  const contadorComentarios = el('p', 'dica');
+  let campoCom = null;
+  let botaoComentar = null;
+  app.appendChild(contadorComentarios);
+  const lista = el('div');
+  app.appendChild(lista);
+
+  async function carregarComentarios() {
+    const dados = await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments');
+    const meus = dados.filter((c) => state.me && c.userLogin === state.me.login).length;
+    contadorComentarios.textContent = t('COMENTARIO_LIMITE', meus);
+    if (campoCom) campoCom.disabled = meus >= 2;
+    if (botaoComentar) botaoComentar.disabled = meus >= 2;
+    lista.textContent = '';
+    if (dados.length === 0) {
+      lista.appendChild(el('div', 'vazio', t('SEM_COMENTARIOS')));
+      return;
+    }
+    for (const c of dados) {
+      const div = el('div', 'comentario');
+      const cab = el('div', 'cabecalho');
+      cab.appendChild(linkTexto('@' + c.userLogin, urlAutor(c.userLogin), 'quem'));
+      cab.appendChild(el('span', 'data', new Date(c.createdAt).toLocaleString(idiomaAtual === 'en' ? 'en-US' : idiomaAtual === 'es' ? 'es-ES' : 'pt-BR')));
+      if (c.removivel) {
+        cab.appendChild(botao(t('REMOVER'), async () => {
+          try { await api('/api/comments/' + encodeURIComponent(c.id), { method: 'DELETE' }); await carregarComentarios(); }
+          catch (e) { msg('', !e.status); }
+        }));
+      }
+      div.appendChild(cab);
+      div.appendChild(el('div', 'texto', c.texto));
+      lista.appendChild(div);
+    }
+  }
+
+  if (state.me) {
+    campoCom = el('input'); campoCom.id = 'texto-comentario'; campoCom.type = 'text';
+    campoCom.maxLength = 500; campoCom.placeholder = t('SEU_COMENTARIO');
+    app.appendChild(campoCom);
+    const enviar = botao(t('COMENTAR'), async () => {
+      const texto = campoCom.value.trim();
+      if (!texto) return msg(t('ESCREVA'));
+      try {
+        await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments', {
+          method: 'POST', body: JSON.stringify({ texto }),
+        });
+        campoCom.value = ''; await carregarComentarios(); msg(t('COMENTARIO_OK'));
+      } catch (e) { msg(tErro(e.message), !e.status); }
+    }, 'primario largo');
+    botaoComentar = enviar;
+    app.appendChild(enviar);
+  } else {
+    app.appendChild(el('p', 'dica', t('DICA_LOGIN')));
+    app.appendChild(botao(t('ENTRAR'), () => irPara('conta'), 'primario largo'));
+  }
+  await carregarComentarios();
+  app.appendChild(linkTexto(t('VOLTAR_FEED'), urlInicio(), 'voltar-feed'));
+}
+
+function baixar(l) {
+  const sufixo = l.isPublic ? '' : '?token=' + encodeURIComponent(state.token);
+  const a = el('a');
+  a.href = API_BASE + '/api/livros/' + encodeURIComponent(l.id) + '/download' + sufixo;
+  a.download = l.downloadName || l.title || 'livro';
+  document.body.appendChild(a); a.click(); a.remove();
+  msg(t('DOWNLOAD') + ': ' + l.title);
+}
+
+async function marcar(l, tipo) {
+  try {
+    const r = await api('/api/livros/' + encodeURIComponent(l.id) + '/marcador', {
+      method: 'POST', body: JSON.stringify({ tipo }),
+    });
+    state.favoritos = r.favoritos || [];
+    state.depois = r.depois || [];
+    render();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function renomear(l) {
+  const novo = prompt(t('NOVO_TITULO'), l.title);
+  if (!novo || !novo.trim()) return;
+  try {
+    await api('/api/livros/' + encodeURIComponent(l.id), { method: 'PATCH', body: JSON.stringify({ title: novo.trim() }) });
+    msg(t('RENOMEADO')); carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function trocarAutor(l) {
+  const novo = prompt(t('NOVO_AUTOR'), l.autor);
+  if (!novo || !novo.trim()) return;
+  try {
+    await api('/api/livros/' + encodeURIComponent(l.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
+    msg(t('AUTOR_ALTERADO')); carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function alternar(l) {
+  try {
+    await api('/api/livros/' + encodeURIComponent(l.id), { method: 'PATCH', body: JSON.stringify({ isPublic: !l.isPublic }) });
+    msg(l.isPublic ? t('AGORA_PRIVADO') : t('AGORA_PUBLICO')); carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function apagar(l) {
+  if (!confirm(t('APAGAR_CONFIRMA', l.title))) return;
+  try {
+    await api('/api/livros/' + encodeURIComponent(l.id), { method: 'DELETE' });
+    msg(t('LIVRO_APAGADO')); carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function fazerUpload(arquivoInput, tituloInput, autorInput, descricaoInput, imagemInput, publicoInput) {
+  const arquivo = arquivoInput.files[0];
+  const imagem = imagemInput.files[0];
+  if (!arquivo) return msg(t('ESCOLHA_ARQUIVO'));
+  if (imagem && imagem.size > 1024 * 1024) return msg(t('IMG_GRANDE'));
+
+  const formato = (arquivo.name.split('.').pop() || '').toLowerCase();
+  if (!['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato)) return msg(t('FORMATO_ERRADO'));
+
+  msg(t('LENDO'));
+  if (formato === 'txt' || formato === 'md') {
+    const conteudo = await arquivo.text();
+    if ((conteudo.match(/\S+/g) || []).length < 300) return msg(t('CURTO_TXT'));
+  }
+
+  const dados = new FormData();
+  dados.append('arquivo', arquivo);
+  if (imagem) dados.append('imagem', imagem);
+  dados.append('title', tituloInput.value);
+  dados.append('autor', autorInput.value);
+  dados.append('description', descricaoInput.value);
+  dados.append('isPublic', publicoInput.checked ? '1' : '0');
+  dados.append('lang', idiomaAtual);
+  dados.append('paginas', '1');
+
+  msg(t('ENVIANDO'));
+  try {
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', API_BASE + '/api/livros');
+      xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) msg(t('ENVIANDO') + ' ' + Math.round((e.loaded / e.total) * 100) + '%');
+      };
+      xhr.onload = () => {
+        let d = {};
+        try { d = JSON.parse(xhr.responseText); } catch (_) { /* vazio */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(d);
+        else reject(new Error(d.error || 'ERRO HTTP ' + xhr.status));
+      };
+      xhr.onerror = () => reject(new Error(t('FALHA_REDE')));
+      xhr.send(dados);
+    });
+    msg(t('PUBLICADO'));
+    state.querUpload = false;
+    irPara('feed');
+    carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function autenticar(rota, usuarioInput, senhaInput) {
+  const login = usuarioInput.value.trim();
+  const senha = senhaInput.value;
+  if (!login || !senha) return msg(t('PREENCHA'));
+  try {
+    const dados = await api(rota, { method: 'POST', body: JSON.stringify({ login, senha }) });
+    state.token = dados.token;
+    localStorage.setItem('tudolivros_token', state.token);
+    if (rota === '/api/register' && dados.user) {
+      state.me = dados.user;
+      state.favoritos = [];
+      state.depois = [];
+    }
+    msg(rota === '/api/register' ? t('CONTA_CRIADA') : t('LOGIN_OK'));
+    if (state.querUpload) {
+      state.querUpload = false;
+      irPara('upload');
+    } else {
+      irPara('feed');
+    }
+    await carregar();
+  } catch (e) {
+    if (e.status === 401) msg(t('ERRO_LOGIN'));
+    else if (e.status >= 400 && e.status < 500) msg(tErro(e.message));
+    else msg('', true);
+  }
+}
+
+async function trocarSenha(atualInput, novaInput) {
+  const senhaAtual = atualInput.value;
+  const novaSenha = novaInput.value;
+  if (!senhaAtual || !novaSenha) return msg(t('PREENCHA_SENHA'));
+  try {
+    await api('/api/senha', { method: 'POST', body: JSON.stringify({ senhaAtual, novaSenha }) });
+    msg(t('SENHA_TROCADA'));
+    irPara('feed');
+  } catch (e) { msg(tErro(e.message), !e.status); }
+}
+
+async function sair() {
+  try { await api('/api/logout', { method: 'POST' }); } catch (_) { /* já saiu */ }
+  state.token = ''; state.me = null; state.favoritos = []; state.depois = []; state.querUpload = false;
+  localStorage.removeItem('tudolivros_token');
+  msg(t('SAIDA'));
+  irPara('feed');
+  carregar();
+}
+
+$('btn-voltar').addEventListener('click', () => {
+  if (state.view === 'livro') location.href = urlInicio();
+  else irPara('feed');
+});
+
+$('titulo-app').addEventListener('click', () => { location.href = urlInicio(); });
+$('titulo-app').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    location.href = urlInicio();
+  }
+});
+
+document.querySelectorAll('#nav-inferior button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const aba = b.dataset.aba;
+    if (aba === 'upload' && !state.me) state.querUpload = true;
+    irPara(aba);
+    if (aba === 'feed' || aba === 'favoritos' || aba === 'depois') carregar();
+  });
+});
+
+$('busca').addEventListener('input', () => {
+  state.busca = $('busca').value;
+  if (state.view === 'feed' || state.view === 'favoritos' || state.view === 'depois') render();
+});
+
+$('troca-imagem').addEventListener('change', async () => {
+  const arquivo = $('troca-imagem').files[0];
+  const id = state.imagemPara;
+  state.imagemPara = null;
+  if (!arquivo || !id) return;
+  if (arquivo.size > 1024 * 1024) return msg(t('IMG_GRANDE'));
+  const dados = new FormData();
+  dados.append('imagem', arquivo);
+  try {
+    await api('/api/livros/' + encodeURIComponent(id) + '/image', { method: 'POST', body: dados });
+    msg(t('IMG_ATUALIZADA')); carregar();
+  } catch (e) { msg(tErro(e.message), !e.status); }
+});
+
+$('btn-idioma').addEventListener('click', () => {
+  $('menu-idioma').hidden = !$('menu-idioma').hidden;
+  $('btn-idioma').setAttribute('aria-expanded', String(!$('menu-idioma').hidden));
+});
+document.querySelectorAll('.menu-idioma button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const params = new URLSearchParams();
+    params.set('lang', b.dataset.lang);
+    if (noSite()) params.set('mobile', '1');
+    if (state.view === 'livro' && state.livro) {
+      params.set('ep', R.slug(state.livro.autor) + '/' + R.slug(state.livro.title));
+    } else {
+      const ep = new URLSearchParams(location.search).get('ep');
+      if (ep) params.set('ep', ep);
+      if (state.filtroAutor) params.set('autor', state.filtroAutor);
+    }
+    location.href = '/mobile.html?' + params.toString();
+  });
+});
+
+window.addEventListener('unhandledrejection', () => msg('', true));
+window.addEventListener('error', () => msg('', true));
+
+(async function iniciar() {
+  await descobrirApi();
+  aplicarTraducao();
+  carregar(true);
+})();

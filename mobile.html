@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>TUDOLIVROS · MOBILE</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="favicon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>
+    document.documentElement.classList.add('aguardando-idioma');
+    setTimeout(function () { document.documentElement.classList.remove('aguardando-idioma'); }, 2500);
+    var p = location.pathname;
+    var raiz = p.indexOf('/tudolivros-site') === 0 ? '/tudolivros-site/' : '/';
+    document.write('<base href="' + raiz + '">');
+  </script>
+  <script>
+    // Mesma regra do servidor: desktop que abrir /mobile volta para o site completo.
+    (function () {
+      var ua = navigator.userAgent || '';
+      var movel = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) ||
+        (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+      if (movel || new URLSearchParams(location.search).has('mobile')) return;
+      var q = new URLSearchParams();
+      var lang = new URLSearchParams(location.search).get('lang');
+      if (lang) q.set('lang', lang);
+      location.replace(raiz + (q.toString() ? '?' + q : ''));
+    })();
+  </script>
+  <link rel="stylesheet" href="mobile.css?v=20261126a">
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-principal">
+    <button id="btn-voltar" class="btn-icone" type="button" aria-label="Voltar" hidden>←</button>
+    <h1 id="titulo-app" role="button" tabindex="0" title="Ir para o início">TUDOLIVROS</h1>
+    <button id="btn-idioma" class="btn-icone" type="button" aria-label="Idioma" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="2" y="0" width="3" height="1" fill="#e6e6e6"></rect>
+        <rect x="1" y="1" width="5" height="1" fill="#e6e6e6"></rect>
+        <rect x="0" y="2" width="7" height="3" fill="#e6e6e6"></rect>
+        <rect x="1" y="5" width="5" height="1" fill="#e6e6e6"></rect>
+        <rect x="2" y="6" width="3" height="1" fill="#e6e6e6"></rect>
+        <rect x="3" y="0" width="1" height="7" fill="#000"></rect>
+        <rect x="0" y="3" width="7" height="1" fill="#000"></rect>
+      </svg>
+    </button>
+  </div>
+
+  <nav id="menu-idioma" class="menu-idioma" aria-label="Idioma" hidden>
+    <button type="button" data-lang="pt">PT</button>
+    <button type="button" data-lang="es">ES</button>
+    <button type="button" data-lang="en">EN</button>
+  </nav>
+
+  <div id="busca-box">
+    <label class="sr-only" for="busca" data-i18n="BUSCA">TÍTULO, DESCRIÇÃO OU AUTOR DO TEXTO...</label>
+    <input id="busca" type="search" autocomplete="off" enterkeyhint="search">
+  </div>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<nav id="nav-inferior" class="nav-inferior" aria-label="Navegação principal">
+  <button type="button" data-aba="feed" aria-label="Feed" title="Feed">&#9776;</button>
+  <button type="button" data-aba="favoritos" aria-label="Favoritos" title="Favoritos">&#9733;</button>
+  <button type="button" data-aba="depois" aria-label="Ler depois" title="Ler depois">&#9719;</button>
+  <button type="button" data-aba="upload" aria-label="Publicar" title="Publicar">&#8593;</button>
+  <button type="button" data-aba="conta" aria-label="Conta" title="Conta">&#9678;</button>
+</nav>
+
+<input id="troca-imagem" type="file" accept="image/*" hidden>
+
+<script src="i18n.js?v=20261126a"></script>
+<script src="reader.js?v=20261126a"></script>
+<script src="mobile.js?v=20261126a"></script>
+</body>
+</html>

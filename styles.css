@@ -1,0 +1,266 @@
+/* TUDOLIVROS — estética de internet primitiva: preto, branco e cinza. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  background: #000;
+  color: #e6e6e6;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 14px;
+  margin: 0;
+  padding: 8px;
+}
+
+[hidden] { display: none !important; }
+
+#idioma-box { position: absolute; top: 8px; right: 8px; text-align: right; z-index: 5; }
+#btn-idioma { background: none; border: none; padding: 1px 4px; height: 22px; display: inline-flex; align-items: center; }
+#btn-idioma:hover { background: #1a1a1a; }
+#menu-idioma { border: 1px solid #666; background: #000; padding: 3px; display: inline-block; text-align: left; }
+#menu-idioma button {
+  display: block; width: 100%; text-align: left; background: none;
+  border: none; padding: 3px 10px; color: #a6a6a6; font-size: 12px;
+}
+#menu-idioma button:hover { background: #1a1a1a; color: #fff; }
+#menu-idioma button.ativo { color: #fff; }
+
+a { color: #ffffff; text-decoration: underline; }
+a:visited { color: #a6a6a6; }
+
+input, button, textarea {
+  background: #000;
+  color: #e6e6e6;
+  border: 1px solid #808080;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 3px 5px;
+  max-width: 100%;
+}
+input::placeholder { color: #666666; }
+button { cursor: pointer; padding: 3px 9px; }
+button:hover { background: #e6e6e6; color: #000; }
+
+.logo {
+  color: #ffffff;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 46px;
+  font-weight: bold;
+  letter-spacing: 4px;
+  line-height: 1.1;
+  margin: 10px auto 14px;
+  text-align: center;
+}
+.linha { color: #808080; max-width: 100%; overflow: hidden; white-space: nowrap; }
+
+.auth, .status, .upload {
+  max-width: 980px;
+  margin: 6px auto;
+  padding: 6px 8px;
+}
+.auth {
+  border: 1px solid #808080;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px 6px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+#campos-login, #botoes-login { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.auth input, .auth button {
+  height: 22px;
+  line-height: 20px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.auth input { flex: 1 1 80px; min-width: 50px; width: auto; }
+.auth button { flex: 0 0 auto; }
+.auth b { line-height: 22px; }
+#quem { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+#trocar-panel { flex-wrap: wrap; overflow-x: visible; }
+#trocar-panel input { flex: 1 1 120px; }
+.status { border: 1px dashed #666666; min-height: 17px; overflow-wrap: anywhere; }
+.upload { border: 1px dashed #a6a6a6; color: #d9d9d9; }
+.upload fieldset { border: 1px solid #a6a6a6; }
+.upload legend { color: #ffffff; font-weight: bold; }
+.upload input { border-color: #a6a6a6; color: #ffffff; }
+.upload input::placeholder { color: #737373; }
+.upload button { border-color: #a6a6a6; color: #ffffff; }
+.upload button:hover { background: #d9d9d9; color: #000; }
+.upload label { display: inline-block; margin: 3px 6px 3px 0; max-width: 100%; overflow-wrap: anywhere; }
+.upload .campo-descricao { display: block; margin: 6px 0; width: 100%; }
+.upload textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 80px;
+  resize: vertical;
+  background: #000;
+  color: #fff;
+  border: 1px solid #a6a6a6;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 4px;
+}
+
+#btn-favoritos.ativo, #btn-depois.ativo { background: #e6e6e6; color: #000; }
+#quem { margin-left: 10px; color: #ffffff; font-weight: bold; }
+#quem a { color: #ffffff; }
+
+#layout { max-width: 980px; margin: 0 auto; table-layout: auto; }
+#sidebar { width: 230px; min-width: 170px; }
+.caixa { border: 1px solid #808080; padding: 6px 8px; min-height: 120px; min-width: 0; overflow-wrap: anywhere; }
+.usuarios { margin-top: 6px; }
+.usuario { display: block; padding: 2px 4px; cursor: pointer; color: #ffffff; }
+.usuario:hover { background: #262626; }
+.usuario.ativo { background: #e6e6e6; color: #000; }
+.usuario .qtd { color: #a6a6a6; }
+.usuario.ativo .qtd { color: #000; }
+
+table.feed {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 6px;
+  table-layout: auto;
+}
+table.feed th, table.feed td {
+  border: 1px solid #808080;
+  padding: 4px 7px;
+  text-align: left;
+  vertical-align: middle;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+table.feed th { color: #ffffff; }
+table.feed tr:hover td { background: #1a1a1a; }
+.titulo { font-weight: bold; min-width: 180px; }
+.privado { font-size: 11px; color: #a6a6a6; }
+.controles { font-size: 11px; margin-left: 6px; display: inline-flex; flex-wrap: wrap; gap: 2px 4px; }
+.controles a { color: #d9d9d9; }
+.btn-play {
+  border: 1px solid #808080;
+  background: #000;
+  color: #e6e6e6;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 26px;
+}
+.vazio { color: #b3b3b3; padding: 8px 2px; }
+
+footer {
+  max-width: 980px;
+  margin: 8px auto;
+  font-size: 12px;
+  color: #808080;
+}
+footer p { margin: 2px 0; }
+.pisca { color: #ffffff; animation: pisca 1s steps(2, start) infinite; }
+.aviso-legal { font-size: 11px; color: #808080; margin-top: 8px; line-height: 1.5; }
+@keyframes pisca { to { visibility: hidden; } }
+
+.busca { max-width: 980px; margin: 6px auto; padding: 6px 8px; border: 1px solid #666; overflow-wrap: anywhere; }
+.busca input { min-width: 180px; width: 45%; max-width: 100%; }
+#busca-info { margin-left: 10px; color: #a6a6a6; font-size: 11px; }
+#trocar-panel input { margin: 0 4px; }
+.marcador { font-size: 13px; margin-left: 5px; text-decoration: none; white-space: nowrap; }
+.marcador.off { color: #666; }
+.marcador.on { color: #fff; }
+.mod-tag { color: #fff; border: 1px solid #fff; padding: 0 3px; font-size: 10px; margin-left: 4px; }
+.titulo a { color: #fff; }
+#ordem a { font-size: 11px; margin-left: 8px; }
+
+/* ---------- PÁGINA DO LIVRO ---------- */
+.livro { max-width: 860px; margin: 10px auto; }
+.livro .capa { width: 260px; height: 260px; border: 1px solid #808080; object-fit: cover; display: block; margin: 10px auto; }
+.livro .sem-capa { width: 260px; height: 260px; border: 1px solid #666; display: flex; align-items: center; justify-content: center; margin: 10px auto; color: #666; }
+.livro h2 { text-align: center; font-size: 20px; margin: 6px 0; }
+.livro .autor { text-align: center; color: #b3b3b3; font-size: 12px; margin-bottom: 12px; }
+.livro .descricao { border: 1px dashed #666; padding: 8px; margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
+.navegacao { display: flex; justify-content: space-between; border-top: 1px solid #666; border-bottom: 1px solid #666; padding: 8px 0; margin: 14px 0; font-size: 12px; }
+.comentarios { margin-top: 14px; }
+.comentario { border: 1px solid #666; padding: 6px 8px; margin: 6px 0; font-size: 13px; }
+.comentario .quem { color: #fff; font-weight: bold; font-size: 11px; }
+.comentario .data { color: #808080; font-size: 10px; margin-left: 6px; }
+.comentario .texto { margin-top: 3px; overflow-wrap: anywhere; }
+
+/* ---------- LEITOR ---------- */
+.leitor-area {
+  --leitor-tamanho: 18px;
+  --leitor-espaco: 1.6;
+  --leitor-largura: 720px;
+  border: 1px solid #808080;
+  margin: 12px 0;
+  background: #000;
+}
+.leitor-barra {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  padding: 6px; border-bottom: 1px solid #666;
+}
+.leitor-barra button { min-height: 28px; font-size: 12px; }
+.leitor-barra .selecionado { background: #e6e6e6; color: #000; }
+.leitor-capitulo {
+  padding: 8px; border-bottom: 1px solid #666; font-size: 12px; color: #b3b3b3;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.leitor-corpo {
+  font-size: var(--leitor-tamanho);
+  line-height: var(--leitor-espaco);
+  max-width: var(--leitor-largura);
+  margin: 0 auto;
+  padding: 20px 22px 40px;
+  background: #000;
+  color: #e6e6e6;
+  overflow-wrap: anywhere;
+  min-height: 320px;
+}
+.leitor-corpo h1, .leitor-corpo h2, .leitor-corpo h3 { line-height: 1.25; }
+.leitor-corpo img { max-width: 100%; height: auto; }
+.leitor-corpo a { color: inherit; }
+.leitor-conforto .leitor-corpo {
+  background: #f2e8d5;
+  color: #33291f;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.leitor-invertido .leitor-corpo,
+.leitor-invertido .leitor-iframe { filter: invert(1) hue-rotate(180deg); }
+.leitor-iframe {
+  display: block; width: 100%; height: 72vh; min-height: 420px;
+  border: 0; background: #000;
+}
+.leitor-pdf { padding: 10px; text-align: center; }
+.leitor-pdf a { font-size: 12px; }
+.leitor-mensagem { padding: 30px 12px; text-align: center; color: #a6a6a6; font-size: 13px; }
+.leitor-rodape { padding: 8px; border-top: 1px solid #666; font-size: 12px; color: #a6a6a6; text-align: center; }
+
+@media (max-width: 900px) {
+  #layout, #layout tbody, #layout tr, #layout td { display: block; width: 100% !important; }
+  .logo { font-size: 28px; letter-spacing: 3px; margin: 6px auto 10px; }
+  .auth { flex-wrap: wrap; white-space: normal; overflow-x: visible; gap: 4px; font-size: 11px; }
+  #campos-login, #botoes-login { flex-wrap: wrap; flex: 1 1 100%; }
+  .auth input { flex: 1 1 90px; min-width: 0; width: auto; }
+  #quem { flex: 1 1 100%; margin-left: 0; }
+  .auth input, .auth button { font-size: 11px; height: 24px; line-height: 22px; padding: 0 6px; }
+  .auth b, #btn-idioma { line-height: 24px; height: 24px; }
+  .busca input { width: 100%; min-width: 0; }
+  #busca-info { display: block; margin: 4px 0 0; }
+  .titulo { min-width: 0; }
+  table.feed th, table.feed td { padding: 3px 4px; font-size: 12px; }
+  .controles { margin-left: 0; }
+  .livro .capa, .livro .sem-capa { width: 100%; max-width: 260px; height: auto; aspect-ratio: 1 / 1; }
+  .leitor-corpo { padding: 14px 14px 30px; }
+  .leitor-iframe { height: 68vh; min-height: 340px; }
+}
+
+.aviso-servidor { border: 1px solid #fff; padding: 14px; margin: 6px 0; }
+.aviso-servidor h3 { margin: 0 0 8px; font-size: 15px; color: #fff; }
+.aviso-servidor p { margin: 0 0 12px; font-size: 13px; color: #b3b3b3; line-height: 1.5; }
+.aviso-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 12px; }
+.aviso-servidor button { min-height: 36px; }
+
+.crop-box { border: 1px solid #fff; padding: 10px; margin: 10px 0; max-width: 360px; }
+.crop-box p { margin: 0 0 8px; font-size: 12px; color: #b3b3b3; }
+#crop-canvas { display: block; width: 320px; height: 320px; max-width: 100%; background: #000; border: 1px solid #808080; cursor: grab; touch-action: none; }
+.crop-box label { display: block; margin: 10px 0; font-size: 12px; }
+.crop-box input[type=range] { width: 100%; accent-color: #fff; }
+.crop-box button { margin: 4px 4px 0 0; min-height: 34px; }

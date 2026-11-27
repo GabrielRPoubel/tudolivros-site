@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TUDOLIVROS</title>
+  <script>
+    // Celular abre direto a versão mobile; ?desktop=1 força a versão completa.
+    (function () {
+      var ua = navigator.userAgent || '';
+      var movel = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) ||
+        (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+      var params = new URLSearchParams(location.search);
+      if (!movel || params.has('desktop')) return;
+      var raiz = location.pathname.indexOf('/tudolivros-site') === 0 ? '/tudolivros-site/' : '/';
+      var q = new URLSearchParams();
+      ['lang', 'autor'].forEach(function (k) { if (params.get(k)) q.set(k, params.get(k)); });
+      location.replace(raiz + 'mobile.html' + (q.toString() ? '?' + q : ''));
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="styles.css?v=20261126a">
+</head>
+<body>
+
+<div id="idioma-box">
+  <button id="btn-idioma" type="button" title="Language / Idioma" aria-label="Language">
+    <svg width="16" height="16" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
+      <rect x="2" y="0" width="3" height="1" fill="#e6e6e6"></rect>
+      <rect x="1" y="1" width="5" height="1" fill="#e6e6e6"></rect>
+      <rect x="0" y="2" width="7" height="3" fill="#e6e6e6"></rect>
+      <rect x="1" y="5" width="5" height="1" fill="#e6e6e6"></rect>
+      <rect x="2" y="6" width="3" height="1" fill="#e6e6e6"></rect>
+      <rect x="3" y="0" width="1" height="7" fill="#000"></rect>
+      <rect x="0" y="3" width="7" height="1" fill="#000"></rect>
+    </svg>
+  </button>
+  <div id="menu-idioma" hidden>
+    <button type="button" data-lang="pt">PT</button>
+    <button type="button" data-lang="es">ES</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
+</div>
+
+<center>
+<h1 class="logo">TUDOLIVROS</h1>
+<p class="linha">================================================================================</p>
+</center>
+
+<div class="auth">
+  <span id="campos-login">
+    <b data-i18n="LOGIN">[LOGIN]</b> <input id="login" type="text" maxlength="24" autocomplete="username" placeholder="seu_login">
+    <b data-i18n="SENHA">[SENHA]</b> <input id="senha" type="password" maxlength="128" autocomplete="current-password" placeholder="••••••">
+  </span>
+  <span id="botoes-login">
+    <button id="btn-entrar" type="button" data-i18n="ENTRAR">ENTRAR</button>
+    <button id="btn-criar" type="button" data-i18n="CRIAR_CONTA">CRIAR CONTA</button>
+  </span>
+  <button id="btn-upload-panel" type="button" hidden data-i18n="UPLOAD">PUBLICAR</button>
+  <button id="btn-favoritos" type="button" data-i18n="FAVORITOS">★ FAVORITOS</button>
+  <button id="btn-depois" type="button" data-i18n="VER_DEPOIS">◷ LER DEPOIS</button>
+  <button id="btn-trocar" type="button" hidden data-i18n="TROCAR_SENHA">TROCAR SENHA</button>
+  <button id="btn-sair" type="button" hidden data-i18n="SAIR">SAIR</button>
+  <span id="quem"></span>
+</div>
+
+<div id="trocar-panel" class="auth" hidden>
+  <b data-i18n="TROCAR_SENHA">[TROCAR SENHA]</b>
+  <span data-i18n="SENHA_ATUAL">SENHA ATUAL:</span> <input id="senha-atual" type="password" maxlength="128" placeholder="...">
+  <span data-i18n="NOVA_SENHA">NOVA SENHA:</span> <input id="senha-nova" type="password" maxlength="128" placeholder="...">
+  <button id="btn-confirmar-senha" type="button" data-i18n="CONFIRMAR">CONFIRMAR</button>
+  <button id="btn-cancela-senha" type="button" data-i18n="CANCELAR">CANCELAR</button>
+</div>
+
+<div id="status" class="status" data-i18n="SISTEMA">SISTEMA ONLINE. FAÇA LOGIN OU CRIE UMA CONTA PARA PUBLICAR.</div>
+
+<div class="busca">
+  <b data-i18n="BUSCA_LABEL">[BUSCA]</b> <input id="busca" type="text" data-i18n-ph="BUSCA" placeholder="TÍTULO, DESCRIÇÃO OU AUTOR DO TEXTO...">
+  <span id="busca-info"></span>
+</div>
+
+<div id="upload-panel" class="upload" hidden>
+  <fieldset>
+    <legend data-i18n="NOVO_LIVRO">:: NOVO LIVRO ::</legend>
+    <label><span data-i18n="ARQUIVO">ARQUIVO:</span> <input id="arquivo" type="file" accept=".txt,.md,.pdf,.epub,.mobi" required></label>
+    <p class="dica" data-i18n="FORMATOS">TXT, MD, PDF, EPUB OU MOBI</p>
+    <label><span data-i18n="TITULO">TÍTULO:</span> <input id="titulo" type="text" maxlength="120" placeholder="..."></label>
+    <label><span data-i18n="AUTOR_TEXTO">AUTOR DO TEXTO:</span> <input id="autor-texto" type="text" maxlength="120" placeholder="quem escreveu"></label>
+    <label class="campo-descricao"><span data-i18n="DESCRICAO">DESCRIÇÃO</span> (<span id="descricao-contador">300 letras restantes</span>):<br><textarea id="descricao" rows="4" maxlength="300" placeholder="..."></textarea></label>
+    <label><span data-i18n="IMAGEM">IMAGEM/GIF (ATÉ 1MB):</span> <input id="imagem" type="file" accept="image/*,image/gif"></label>
+    <button id="btn-recortar" type="button" hidden data-i18n="CROP_BOTAO">RECORTAR IMAGEM</button>
+    <div id="crop-box" class="crop-box" hidden>
+      <p data-i18n="CROP_TITULO">:: RECORTAR CAPA ::</p>
+      <p class="dica" data-i18n="CROP_DICA">ARRASTE A IMAGEM E AJUSTE O ZOOM.</p>
+      <canvas id="crop-canvas" width="320" height="320"></canvas>
+      <label><span data-i18n="CROP_ZOOM">ZOOM</span> <input id="crop-zoom" type="range" min="100" max="300" value="100"></label>
+      <button id="crop-aplicar" type="button" data-i18n="CROP_APLICAR">APLICAR RECORTE</button>
+      <button id="crop-cancelar" type="button" data-i18n="CROP_CANCELAR">CANCELAR RECORTE</button>
+    </div>
+    <label><input id="publico" type="checkbox" checked> <span data-i18n="PUBLICO">PÚBLICO</span></label>
+    <button id="btn-upload" type="button" data-i18n="FAZER_UPLOAD">&gt;&gt; PUBLICAR LIVRO &lt;&lt;</button>
+  </fieldset>
+</div>
+
+<table id="layout" width="100%" cellpadding="8" cellspacing="0">
+  <tr>
+    <td id="sidebar" valign="top" width="230">
+      <div class="caixa">
+        <b data-i18n="AUTORES">:: AUTORES DOS TEXTOS ::</b>
+        <div id="usuarios" class="usuarios"><br>CARREGANDO...</div>
+      </div>
+    </td>
+    <td id="main" valign="top">
+      <div class="caixa">
+        <div id="feed-titulo"><b data-i18n="FEED_GERAL">:: TODOS OS LIVROS ::</b></div>
+        <div id="ordem"></div>
+        <div id="feed"></div>
+      </div>
+    </td>
+  </tr>
+</table>
+
+<hr>
+<footer>
+  <p><span data-i18n="ESQUECEU">ESQUECEU A SENHA?</span> <span class="pisca" data-i18n="SEFODEU">SE FODEU.</span></p>
+  <p><span data-i18n="VISITANTE">VOCÊ É O VISITANTE Nº</span> <b id="hits">???</b> &nbsp;|&nbsp; TUDOLIVROS &copy; 2026-AGORA &nbsp;|&nbsp; <a href="#" onclick="location.reload(); return false;" data-i18n="ATUALIZAR">ATUALIZAR</a></p>
+  <p class="aviso-legal" data-i18n="AVISO_LEGAL">© 2026 TUDOLIVROS. Todo o conteúdo publicado é de inteira responsabilidade de quem o publicou.</p>
+</footer>
+
+<input id="troca-imagem" type="file" accept="image/*" hidden>
+<script src="i18n.js?v=20261126a"></script>
+<script src="reader.js?v=20261126a"></script>
+<script src="app.js?v=20261126a"></script>
+</body>
+</html>
