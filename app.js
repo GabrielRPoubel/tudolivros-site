@@ -320,7 +320,8 @@ function renderGaleria(box, lista) {
       capaLink.appendChild(no('div', 'galeria-capa galeria-sem-capa', t('SEM_IMAGEM')));
     }
     card.appendChild(capaLink);
-    const titulo = link(l.title, urlLivro(l), 'galeria-titulo');
+    const titulo = no('a', 'galeria-titulo', l.title);
+    titulo.href = urlLivro(l);
     titulo.target = '_blank';
     titulo.rel = 'noopener';
     card.appendChild(titulo);
@@ -441,14 +442,18 @@ function renderFeed() {
     tr.appendChild(tdTitulo);
 
     const tdLer = no('td');
-    const ler = link(t('LER'), urlLivro(l), 'btn-acao');
+    const ler = no('a', 'btn-acao', t('LER'));
+    ler.href = urlLivro(l);
     ler.target = '_blank';
     ler.rel = 'noopener';
     tdLer.appendChild(ler);
     tr.appendChild(tdLer);
 
     const tdDownload = no('td');
-    tdDownload.appendChild(link(t('DOWNLOAD'), null, () => baixar(l), 'btn-acao'));
+    const baixarLink = no('a', 'btn-acao', t('DOWNLOAD'));
+    baixarLink.href = '#';
+    baixarLink.addEventListener('click', (e) => { e.preventDefault(); baixar(l); });
+    tdDownload.appendChild(baixarLink);
     tr.appendChild(tdDownload);
 
     const tdMedida = no('td');
