@@ -360,16 +360,18 @@
     limparUrls();
     const sufixo = livro.isPublic ? '' : '?token=' + encodeURIComponent(token || '');
     const url = base + '/api/livros/' + encodeURIComponent(livro.id) + '/stream' + sufixo;
-    const resposta = await fetch(url);
-    if (!resposta.ok) throw new Error('FALHA AO ABRIR O ARQUIVO (' + resposta.status + ').');
-    const buf = await resposta.arrayBuffer();
     const formato = livro.formato || (livro.originalName || '').split('.').pop().toLowerCase();
 
     if (formato === 'pdf') {
-      // Fragmentos aceitos pelo visualizador nativo: abre na página 1, largura ajustada.
+      // O visualizador nativo faz seu próprio download com Range: não baixamos aqui.
+      // Fragmentos aceitos pelo Chrome: abre na página 1, largura ajustada.
       const visualizador = url + (url.includes('#') ? '&' : '#') + 'view=FitH&page=1';
       return { tipo: 'pdf', formato, pdfUrl: visualizador, capitulos: [], total: 0 };
     }
+
+    const resposta = await fetch(url);
+    if (!resposta.ok) throw new Error('FALHA AO ABRIR O ARQUIVO (' + resposta.status + ').');
+    const buf = await resposta.arrayBuffer();
     if (formato === 'epub') {
       const capitulos = await epubParaCapitulos(abrirZip(buf));
       return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null };
