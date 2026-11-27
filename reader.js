@@ -66,18 +66,28 @@
     canvas.style.height = Math.floor(viewport.height) + 'px';
     const ctx = canvas.getContext('2d');
     const transformacao = densidade === 1 ? undefined : [densidade, 0, 0, densidade, 0, 0];
-    await pagina.render({ canvasContext: ctx, viewport, transform: transformacao }).promise;
+    const renderizacao = pagina.render({ canvasContext: ctx, viewport, transform: transformacao }).promise;
+    await Promise.race([
+      renderizacao,
+      new Promise((_, rejeitar) => setTimeout(() => rejeitar(new Error('RENDER_PDF_TIMEOUT')), 12000)),
+    ]);
 
     if (camadaTexto) {
       camadaTexto.textContent = '';
       camadaTexto.style.width = Math.floor(viewport.width) + 'px';
       camadaTexto.style.height = Math.floor(viewport.height) + 'px';
       const conteudo = await pagina.getTextContent();
-      await window.pdfjsLib.renderTextLayer({
+      const camada = window.pdfjsLib.renderTextLayer({
         textContentSource: conteudo,
         container: camadaTexto,
         viewport,
       });
+      if (camada && typeof camada.render === 'function') {
+        await Promise.race([
+          camada.render(),
+          new Promise((_, rejeitar) => setTimeout(() => rejeitar(new Error('CAMADA_TEXTO_TIMEOUT')), 5000)),
+        ]);
+      }
     }
     return { largura: viewport.width, altura: viewport.height };
   }

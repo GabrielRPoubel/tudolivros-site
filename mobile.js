@@ -44,6 +44,7 @@ const state = {
   indiceCapitulo: 0,
   paginaPdf: 1,
   escalaPdf: 1.25,
+  modoPdfNativo: false,
   termoBusca: '',
   totalOcorrencias: 0,
   timerProgresso: null,
@@ -474,7 +475,9 @@ async function mostrarPaginaPdfMobile(area, n) {
     await R.renderizarPdfPagina(state.conteudo.doc, state.paginaPdf, canvas, camada, state.escalaPdf);
     state.totalOcorrencias = R.destacarTermo(camada, state.termoBusca);
   } catch (e) {
-    msg(t('ERRO_LEITURA', e.message), true);
+    try { await state.conteudo.doc.cleanup(); } catch (_) { /* já limpo */ }
+    usarPdfNativoMobile(area, state.livro);
+    return;
   }
 
   area.querySelector('.leitor-capitulo').hidden = false;
@@ -490,6 +493,58 @@ async function mostrarPaginaPdfMobile(area, n) {
   enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
   atualizarRodape(area);
   corpo.scrollTop = 0;
+}
+
+function irParaPaginaPdfMobile(area, n) {
+  if (state.modoPdfNativo) {
+    state.paginaPdf = Math.max(1, Math.min(state.conteudo.total, n));
+    const iframe = area.querySelector('.leitor-iframe');
+    if (iframe) iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
+    area.querySelector('.leitor-capitulo-titulo').textContent =
+      t('PAGINA', state.paginaPdf, state.conteudo.total);
+    area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
+    area.querySelector('.cap-proximo').disabled = state.paginaPdf === state.conteudo.total;
+    enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
+    atualizarRodape(area);
+    return;
+  }
+  mostrarPaginaPdfMobile(area, n);
+}
+
+function usarPdfNativoMobile(area, livro) {
+  state.modoPdfNativo = true;
+  const corpo = area.querySelector('.leitor-corpo');
+  corpo.hidden = true;
+  let iframe = area.querySelector('.leitor-iframe');
+  if (!iframe) {
+    iframe = el('iframe', 'leitor-iframe');
+    iframe.title = 'Leitor de PDF';
+    area.insertBefore(iframe, area.querySelector('.leitor-rodape'));
+  }
+  iframe.hidden = false;
+  iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
+
+  const holder = area.querySelector('.leitor-pdf');
+  if (holder) {
+    holder.hidden = false;
+    holder.textContent = '';
+    const a = linkTexto(t('ABRIR_PDF'), state.conteudo.pdfUrl + '#page=' + state.paginaPdf);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    holder.appendChild(a);
+  }
+  area.querySelector('.leitor-capitulo').hidden = false;
+  area.querySelector('.leitor-capitulo-titulo').textContent =
+    t('PAGINA', state.paginaPdf, state.conteudo.total);
+  preencherIndiceMobile(
+    area,
+    Array.from({ length: state.conteudo.total }, (_, i) => t('PAGINA', i + 1, state.conteudo.total)),
+    state.paginaPdf - 1
+  );
+  area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
+  area.querySelector('.cap-proximo').disabled = state.paginaPdf === state.conteudo.total;
+  enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
+  atualizarRodape(area);
 }
 
 function enviarProgresso(valor, pagina) {
@@ -524,7 +579,7 @@ async function buscarNoLivroMobile(area) {
       try {
         const pagina = await state.conteudo.doc.getPage(p);
         const texto = (await pagina.getTextContent()).items.map((x) => x.str).join(' ');
-        if (texto.toLowerCase().includes(agulha)) { await mostrarPaginaPdfMobile(area, p); return; }
+        if (texto.toLowerCase().includes(agulha)) { await irParaPaginaPdfMobile(area, p); return; }
       } catch (_) { /* segue */ }
     }
     msg(t('RESULTADOS_BUSCA', 0));
@@ -596,7 +651,7 @@ async function montarLeitor(area, livro) {
     });
 
   function ajustarFonte(delta) {
-    if (state.conteudo && state.conteudo.tipo === 'pdfjs') {
+    if (state.conteudo && state.conteudo.tipo === 'pdfjs' && !state.modoPdfNativo) {
       state.escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((state.escalaPdf + delta) * 100) / 100));
       mostrarPaginaPdfMobile(area, state.paginaPdf);
       return;
@@ -627,16 +682,16 @@ async function montarLeitor(area, livro) {
   const sel = el('select', 'capitulo-lista');
   sel.addEventListener('change', () => {
     const n = Number(sel.value);
-    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, n + 1);
+    if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, n + 1);
     else mostrarCapituloMobile(area, n);
   });
   controles.appendChild(sel);
   controles.appendChild(botao('<<', () => {
-    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, state.paginaPdf - 1);
+    if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, state.paginaPdf - 1);
     else mostrarCapituloMobile(area, state.indiceCapitulo - 1);
   }, 'cap-anterior'));
   controles.appendChild(botao('>>', () => {
-    if (state.conteudo?.tipo === 'pdfjs') mostrarPaginaPdfMobile(area, state.paginaPdf + 1);
+    if (state.conteudo?.tipo === 'pdfjs') irParaPaginaPdfMobile(area, state.paginaPdf + 1);
     else mostrarCapituloMobile(area, state.indiceCapitulo + 1);
   }, 'cap-proximo'));
   navegacao.appendChild(controles);
@@ -645,6 +700,9 @@ async function montarLeitor(area, livro) {
 
   const corpo = el('div', 'leitor-corpo');
   area.appendChild(corpo);
+  const pdfLink = el('div', 'leitor-pdf');
+  pdfLink.hidden = true;
+  area.appendChild(pdfLink);
   const rodape = el('div', 'leitor-rodape', '');
   area.appendChild(rodape);
 

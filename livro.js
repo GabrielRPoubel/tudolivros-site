@@ -116,6 +116,7 @@ let conteudo = null;
 let indiceCapitulo = 0;
 let paginaPdf = 1;
 let escalaPdf = 1.25;
+let modoPdfNativo = false;
 let termoBusca = '';
 let totalOcorrencias = 0;
 let timerProgresso = null;
@@ -200,7 +201,9 @@ async function mostrarPaginaPdf(n) {
     await R.renderizarPdfPagina(conteudo.doc, paginaPdf, canvas, camada, escalaPdf);
     totalOcorrencias = R.destacarTermo(camada, termoBusca);
   } catch (e) {
-    statusEp(t('ERRO_LEITURA', e.message), true);
+    try { await conteudo.doc.cleanup(); } catch (_) { /* já limpo */ }
+    usarPdfNativo();
+    return;
   }
 
   $('leitor-capitulo').hidden = false;
@@ -214,6 +217,31 @@ async function mostrarPaginaPdf(n) {
   enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
   atualizarRodape();
   corpo.scrollTop = 0;
+}
+
+function usarPdfNativo() {
+  // Alguns navegadores não conseguem renderizar pdf.js. O visualizador nativo
+  // continua funcionando e mantém a leitura disponível.
+  modoPdfNativo = true;
+  $('leitor-corpo').hidden = true;
+  const iframe = $('leitor-iframe');
+  iframe.hidden = false;
+  iframe.src = conteudo.pdfUrl + '#view=FitH&page=' + paginaPdf;
+  $('leitor-pdf').hidden = false;
+  const abrir = $('abrir-pdf');
+  abrir.href = conteudo.pdfUrl + '#page=' + paginaPdf;
+  abrir.textContent = t('ABRIR_PDF');
+  $('leitor-capitulo').hidden = false;
+  $('leitor-capitulo-titulo').textContent = t('PAGINA', paginaPdf, conteudo.total);
+  $('leitor-rodape').textContent = t('PAGINA', paginaPdf, conteudo.total)
+    + ' · ' + t('PROGRESSO', Math.round((paginaPdf / conteudo.total) * 100));
+  preencherIndice(
+    Array.from({ length: conteudo.total }, (_, i) => t('PAGINA', i + 1, conteudo.total)),
+    paginaPdf - 1
+  );
+  $('cap-anterior').disabled = paginaPdf === 1;
+  $('cap-proximo').disabled = paginaPdf === conteudo.total;
+  enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
 }
 
 function enviarProgresso(valor, pagina) {
@@ -265,7 +293,7 @@ async function buscarNoLivro() {
       try {
         const pagina = await conteudo.doc.getPage(p);
         const texto = (await pagina.getTextContent()).items.map((x) => x.str).join(' ');
-        if (texto.toLowerCase().includes(agulha)) { await mostrarPaginaPdf(p); return; }
+        if (texto.toLowerCase().includes(agulha)) { await irParaPaginaPdf(p); return; }
       } catch (_) { /* segue */ }
     }
     statusEp(t('RESULTADOS_BUSCA', 0));
@@ -557,8 +585,23 @@ $('troca-imagem-ep').addEventListener('change', async () => {
 $('tema-normal').addEventListener('click', () => salvarTema('normal'));
 $('tema-conforto').addEventListener('click', () => salvarTema('conforto'));
 $('tema-inverso').addEventListener('click', () => salvarTema('invertido'));
+function irParaPaginaPdf(n) {
+  if (modoPdfNativo) {
+    paginaPdf = Math.max(1, Math.min(conteudo.total, n));
+    $('leitor-iframe').src = conteudo.pdfUrl + '#view=FitH&page=' + paginaPdf;
+    $('leitor-capitulo-titulo').textContent = t('PAGINA', paginaPdf, conteudo.total);
+    $('leitor-rodape').textContent = t('PAGINA', paginaPdf, conteudo.total)
+      + ' · ' + t('PROGRESSO', Math.round((paginaPdf / conteudo.total) * 100));
+    $('cap-anterior').disabled = paginaPdf === 1;
+    $('cap-proximo').disabled = paginaPdf === conteudo.total;
+    enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
+    return;
+  }
+  mostrarPaginaPdf(n);
+}
+
 function ajustarFonte(delta) {
-  if (conteudo && conteudo.tipo === 'pdfjs') {
+  if (conteudo && conteudo.tipo === 'pdfjs' && !modoPdfNativo) {
     escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((escalaPdf + delta) * 100) / 100));
     mostrarPaginaPdf(paginaPdf);
     return;
@@ -571,14 +614,14 @@ $('fonte-menor').addEventListener('click', () => ajustarFonte(-2));
 $('fonte-maior').addEventListener('click', () => ajustarFonte(2));
 
 function navegar(delta) {
-  if (conteudo && conteudo.tipo === 'pdfjs') mostrarPaginaPdf(paginaPdf + delta);
+  if (conteudo && conteudo.tipo === 'pdfjs') irParaPaginaPdf(paginaPdf + delta);
   else mostrarCapitulo(indiceCapitulo + delta);
 }
 $('cap-anterior').addEventListener('click', () => navegar(-1));
 $('cap-proximo').addEventListener('click', () => navegar(1));
 $('capitulo-lista').addEventListener('change', (e) => {
   const n = Number(e.target.value);
-  if (conteudo && conteudo.tipo === 'pdfjs') mostrarPaginaPdf(n + 1);
+  if (conteudo && conteudo.tipo === 'pdfjs') irParaPaginaPdf(n + 1);
   else mostrarCapitulo(n);
 });
 $('marcar-trecho').addEventListener('click', salvarTrecho);
