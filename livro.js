@@ -11,7 +11,7 @@ let API_BASE = API_BASES[0];
 
 async function buscarTunnelDados() {
   try {
-    const resposta = await fetch('/tunnel-url.json', { cache: 'no-store' });
+    const resposta = await fetch(new URL('tunnel-url.json', document.baseURI).href, { cache: 'no-store' });
     if (resposta.ok) {
       const dados = await resposta.json();
       return {

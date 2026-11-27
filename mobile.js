@@ -13,7 +13,7 @@ let TUNNEL_PROXY = '';
 async function descobrirApi() {
   if (!SITE_DOMAINS.includes(location.hostname.toLowerCase())) return;
   try {
-    const resposta = await fetch('/tunnel-url.json', { cache: 'no-store' });
+    const resposta = await fetch(new URL('tunnel-url.json', document.baseURI).href, { cache: 'no-store' });
     if (resposta.ok) {
       const dados = await resposta.json();
       TUNNEL_URL = dados.url && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(dados.url) ? dados.url : '';
