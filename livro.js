@@ -132,16 +132,21 @@ function atualizarBotoesTema() {
   aplicarFiltroPdf();
 }
 
+function urlPdfTema() {
+  let url = conteudo.pdfUrl.replace(/&?(inverter|conforto)=1/g, '');
+  if (prefs.tema === 'invertido') url += (url.includes('?') ? '&' : '?') + 'inverter=1';
+  else if (prefs.tema === 'conforto') url += (url.includes('?') ? '&' : '?') + 'conforto=1';
+  return url;
+}
+
 function aplicarFiltroPdf() {
   const filtro = prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
     : prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
   document.querySelectorAll('.pdf-pagina').forEach((el) => { el.style.filter = filtro; });
-  if (modoPdfNativo && !document.querySelector('.pdf-camada')) {
+  if (modoPdfNativo && conteudo) {
     const iframe = $('leitor-iframe');
-    const moldura = no('div', 'pdf-moldura');
-    iframe.parentNode.insertBefore(moldura, iframe);
-    moldura.appendChild(iframe);
-    moldura.appendChild(no('div', 'pdf-camada'));
+    const destino = urlPdfTema() + '#view=FitH&page=' + paginaPdf;
+    if (iframe.src !== destino) iframe.src = destino;
   }
 }
 
@@ -251,14 +256,10 @@ function usarPdfNativo() {
   $('leitor-corpo').hidden = true;
   const iframe = $('leitor-iframe');
   iframe.hidden = false;
-  iframe.src = conteudo.pdfUrl + '#view=FitH&page=' + paginaPdf;
-  const moldura = no('div', 'pdf-moldura');
-  iframe.parentNode.insertBefore(moldura, iframe);
-  moldura.appendChild(iframe);
-  moldura.appendChild(no('div', 'pdf-camada'));
+  iframe.src = urlPdfTema() + '#view=FitH&page=' + paginaPdf;
   $('leitor-pdf').hidden = false;
   const abrir = $('abrir-pdf');
-  abrir.href = conteudo.pdfUrl + '#page=' + paginaPdf;
+  abrir.href = urlPdfTema() + '#page=' + paginaPdf;
   abrir.textContent = t('ABRIR_PDF');
   $('leitor-capitulo').hidden = false;
   $('leitor-capitulo-titulo').textContent = t('PAGINA', paginaPdf, conteudo.total);
@@ -356,7 +357,7 @@ async function configurarLeitor() {
   if (conteudo.tipo === 'pdfjs') {
     $('leitor-pdf').hidden = false;
     const abrir = $('abrir-pdf');
-    abrir.href = conteudo.pdfUrl;
+    abrir.href = urlPdfTema();
     abrir.textContent = t('ABRIR_PDF');
     await mostrarPaginaPdf(Math.max(1, inicial.pagina || 1));
   } else {
@@ -618,7 +619,7 @@ $('tema-inverso').addEventListener('click', () => salvarTema('invertido'));
 function irParaPaginaPdf(n) {
   if (modoPdfNativo) {
     paginaPdf = Math.max(1, Math.min(conteudo.total, n));
-    $('leitor-iframe').src = conteudo.pdfUrl + '#view=FitH&page=' + paginaPdf;
+    $('leitor-iframe').src = urlPdfTema() + '#view=FitH&page=' + paginaPdf;
     $('leitor-capitulo-titulo').textContent = t('PAGINA', paginaPdf, conteudo.total);
     $('leitor-rodape').textContent = t('PAGINA', paginaPdf, conteudo.total)
       + ' · ' + t('PROGRESSO', Math.round((paginaPdf / conteudo.total) * 100));

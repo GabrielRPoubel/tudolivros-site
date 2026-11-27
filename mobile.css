@@ -190,11 +190,7 @@ a { color: var(--texto); }
 }
 .leitor-invertido .leitor-corpo,
 .leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
-.pdf-moldura { position: relative; isolation: isolate; background: #fff; }
-.pdf-moldura iframe { display: block; width: 100%; height: 68vh; border: 0; }
-.pdf-camada { position: absolute; inset: 0; pointer-events: none; display: none; }
-.leitor-invertido .pdf-camada { display: block; background: #fff; mix-blend-mode: difference; }
-.leitor-conforto .pdf-camada { display: block; background: #f2e8d5; mix-blend-mode: multiply; opacity: .8; }
+/* Inversão do PDF nativa: parâmetro inverter=1 na stream, não filtro CSS. */
 .leitor-iframe { display: block; width: 100%; height: 68vh; border: 0; background: #000; }
 .leitor-pdf { padding: 12px; text-align: center; font-size: 13px; }
 .leitor-rodape { padding: 8px 10px; border-top: 1px solid var(--linha); font-size: 12px; color: var(--suave); text-align: center; }

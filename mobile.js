@@ -492,16 +492,21 @@ function atualizarTemaMobile(area) {
   aplicarFiltroPdfMobile(area);
 }
 
+function urlPdfTemaMobile() {
+  let url = state.conteudo.pdfUrl.replace(/&?(inverter|conforto)=1/g, '');
+  if (state.prefs.tema === 'invertido') url += (url.includes('?') ? '&' : '?') + 'inverter=1';
+  else if (state.prefs.tema === 'conforto') url += (url.includes('?') ? '&' : '?') + 'conforto=1';
+  return url;
+}
+
 function aplicarFiltroPdfMobile(area) {
   const filtro = state.prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
     : state.prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
   area.querySelectorAll('.pdf-pagina').forEach((el) => { el.style.filter = filtro; });
-  if (state.modoPdfNativo && !area.querySelector('.pdf-camada')) {
+  if (state.modoPdfNativo && state.conteudo) {
     const iframe = area.querySelector('.leitor-iframe');
-    const moldura = el('div', 'pdf-moldura');
-    area.insertBefore(moldura, area.querySelector('.leitor-rodape'));
-    moldura.appendChild(iframe);
-    moldura.appendChild(el('div', 'pdf-camada'));
+    const destino = urlPdfTemaMobile() + '#view=FitH&page=' + state.paginaPdf;
+    if (iframe && iframe.src !== destino) iframe.src = destino;
   }
 }
 
@@ -603,7 +608,7 @@ function irParaPaginaPdfMobile(area, n) {
   if (state.modoPdfNativo) {
     state.paginaPdf = Math.max(1, Math.min(state.conteudo.total, n));
     const iframe = area.querySelector('.leitor-iframe');
-    if (iframe) iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
+    if (iframe) iframe.src = urlPdfTemaMobile() + '#view=FitH&page=' + state.paginaPdf;
     aplicarFiltroPdfMobile(area);
     area.querySelector('.leitor-capitulo-titulo').textContent =
       t('PAGINA', state.paginaPdf, state.conteudo.total);
@@ -627,17 +632,13 @@ function usarPdfNativoMobile(area, livro) {
     area.insertBefore(iframe, area.querySelector('.leitor-rodape'));
   }
   iframe.hidden = false;
-  iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
-  const moldura = el('div', 'pdf-moldura');
-  area.insertBefore(moldura, area.querySelector('.leitor-rodape'));
-  moldura.appendChild(iframe);
-  moldura.appendChild(el('div', 'pdf-camada'));
+  iframe.src = urlPdfTemaMobile() + '#view=FitH&page=' + state.paginaPdf;
 
   const holder = area.querySelector('.leitor-pdf');
   if (holder) {
     holder.hidden = false;
     holder.textContent = '';
-    const a = linkTexto(t('ABRIR_PDF'), state.conteudo.pdfUrl + '#page=' + state.paginaPdf);
+    const a = linkTexto(t('ABRIR_PDF'), urlPdfTemaMobile() + '#page=' + state.paginaPdf);
     a.target = '_blank';
     a.rel = 'noopener';
     holder.appendChild(a);
