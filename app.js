@@ -176,7 +176,7 @@ async function carregar(inicial) {
     state.livros = resultado.itens || [];
     state.totalPaginas = resultado.paginas || 0;
     state.totalItens = resultado.total || 0;
-    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 3);
+    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 1);
     renderAuth();
     renderAutores();
     renderContinuar();
@@ -304,6 +304,32 @@ function renderContinuar() {
   }
 }
 
+function renderGaleria(box, lista) {
+  const galeria = no('div', 'galeria');
+  for (const l of lista) {
+    const card = no('div', 'galeria-item');
+    const capaLink = link('', urlLivro(l));
+    capaLink.target = '_blank';
+    capaLink.rel = 'noopener';
+    if (l.image) {
+      const img = no('img', 'galeria-capa');
+      img.src = API_BASE + '/api/imagem/' + encodeURIComponent(l.image);
+      img.alt = l.title;
+      capaLink.appendChild(img);
+    } else {
+      capaLink.appendChild(no('div', 'galeria-capa galeria-sem-capa', t('SEM_IMAGEM')));
+    }
+    card.appendChild(capaLink);
+    const titulo = link(l.title, urlLivro(l), 'galeria-titulo');
+    titulo.target = '_blank';
+    titulo.rel = 'noopener';
+    card.appendChild(titulo);
+    card.appendChild(no('div', 'galeria-autor', '- ' + l.autor));
+    galeria.appendChild(card);
+  }
+  box.appendChild(galeria);
+}
+
 function renderPaginacao() {
   const box = $('paginacao');
   box.textContent = '';
@@ -353,6 +379,11 @@ function renderFeed() {
     return;
   }
 
+  if (state.modo === 'favoritos') {
+    renderGaleria(box, lista);
+    return;
+  }
+
   const tabela = no('table', 'feed');
   const linhaCab = no('tr');
   for (const h of [t('COL_TITULO'), t('COL_LER'), t('COL_BAIXAR'), t('COL_MEDIDA')]) {
@@ -371,7 +402,7 @@ function renderFeed() {
     tituloLink.rel = 'noopener';
     tdTitulo.appendChild(tituloLink);
     tdTitulo.appendChild(document.createTextNode(' '));
-    tdTitulo.appendChild(link(t('TEXTO_DE', l.autor), urlDoAutor(l.autor)));
+    tdTitulo.appendChild(link('- ' + l.autor, urlDoAutor(l.autor)));
     if (!l.isPublic) tdTitulo.appendChild(no('span', 'privado', ' ' + t('PRIVADO')));
     tdTitulo.appendChild(no('span', 'privado', ' [' + (l.formato || '').toUpperCase() + ']'));
 
@@ -410,14 +441,14 @@ function renderFeed() {
     tr.appendChild(tdTitulo);
 
     const tdLer = no('td');
-    const ler = link(t('LER'), urlLivro(l));
+    const ler = link(t('LER'), urlLivro(l), 'btn-acao');
     ler.target = '_blank';
     ler.rel = 'noopener';
     tdLer.appendChild(ler);
     tr.appendChild(tdLer);
 
     const tdDownload = no('td');
-    tdDownload.appendChild(link(t('DOWNLOAD'), null, () => baixar(l)));
+    tdDownload.appendChild(link(t('DOWNLOAD'), null, () => baixar(l), 'btn-acao'));
     tr.appendChild(tdDownload);
 
     const tdMedida = no('td');
@@ -664,6 +695,19 @@ function aplicarRecorte() {
   }, 'image/jpeg', 0.88);
 }
 
+async function preencherMetadados(arquivo) {
+  if (!arquivo || !state.token) return;
+  const dados = new FormData();
+  dados.append('arquivo', arquivo);
+  try {
+    const m = await api('/api/metadados', { method: 'POST', body: dados });
+    let preenchido = false;
+    if (m.titulo && !$('titulo').value) { $('titulo').value = m.titulo; preenchido = true; }
+    if (m.autor && !$('autor-texto').value) { $('autor-texto').value = m.autor; preenchido = true; }
+    if (preenchido) msg(t('METADADOS_PREENCHIDOS'));
+  } catch (_) { /* sem metadados ou sem login: segue sem preencher */ }
+}
+
 async function fazerUpload() {
   const arquivo = $('arquivo').files[0];
   const imagem = $('imagem').files[0];
@@ -747,6 +791,7 @@ $('descricao').addEventListener('input', () => {
   $('descricao-contador').textContent = t('RESTANTES', 300 - $('descricao').value.length);
 });
 
+$('arquivo').addEventListener('change', () => preencherMetadados($('arquivo').files[0]));
 $('imagem').addEventListener('change', () => {
   $('btn-recortar').hidden = !$('imagem').files[0];
   if ($('imagem').files[0]) abrirRecorte();

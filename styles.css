@@ -110,8 +110,8 @@ button:hover { background: #e6e6e6; color: #000; }
 #layout { max-width: 980px; margin: 0 auto; table-layout: auto; }
 #sidebar { width: 230px; min-width: 170px; }
 .caixa { border: 1px solid #808080; padding: 6px 8px; min-height: 120px; min-width: 0; overflow-wrap: anywhere; }
-.usuarios { margin-top: 6px; }
-.usuario { display: block; padding: 2px 4px; cursor: pointer; color: #ffffff; }
+.usuarios { margin-top: 6px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.usuario { display: block; width: 100%; padding: 3px 4px; cursor: pointer; color: #ffffff; }
 .usuario:hover { background: #262626; }
 .usuario.ativo { background: #e6e6e6; color: #000; }
 .usuario .qtd { color: #a6a6a6; }
@@ -133,6 +133,13 @@ table.feed th, table.feed td {
   overflow-wrap: anywhere;
 }
 table.feed th { color: #ffffff; }
+table.feed th:nth-child(2), table.feed td:nth-child(2),
+table.feed th:nth-child(3), table.feed td:nth-child(3) { min-width: 84px; text-align: center; white-space: nowrap; }
+.btn-acao {
+  display: inline-block; min-width: 72px; text-align: center;
+  border: 1px solid #808080; padding: 3px 8px; text-decoration: none;
+}
+.btn-acao:hover { background: #e6e6e6; color: #000; }
 table.feed tr:hover td { background: #1a1a1a; }
 .titulo { font-weight: bold; min-width: 180px; }
 .privado { font-size: 11px; color: #a6a6a6; }
@@ -224,7 +231,9 @@ footer p { margin: 2px 0; }
   font-family: Georgia, "Times New Roman", serif;
 }
 .leitor-invertido .leitor-corpo,
-.leitor-invertido .leitor-iframe { filter: invert(1) hue-rotate(180deg); }
+.leitor-invertido .leitor-iframe,
+.leitor-invertido .pdf-moldura { filter: invert(1) hue-rotate(180deg); }
+.pdf-moldura { background: #fff; }
 .leitor-iframe {
   display: block; width: 100%; height: calc(100vh - 150px); min-height: 520px;
   border: 0; background: #fff;
@@ -284,6 +293,14 @@ mark[data-tl] { background: #ffe066; color: #000; }
 .continuar-barra { height: 3px; background: #333; margin-top: 2px; }
 .continuar-preenchido { height: 3px; background: #fff; }
 .paginacao { margin-top: 10px; padding-top: 8px; border-top: 1px solid #666; font-size: 12px; text-align: center; }
+
+/* Galeria de favoritos com capas em A4. */
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; }
+.galeria-item { border: 1px solid #666; padding: 8px; text-align: center; min-width: 0; }
+.galeria-capa { width: 100%; aspect-ratio: 210 / 297; object-fit: cover; display: block; background: #000; }
+.galeria-sem-capa { display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px; }
+.galeria-titulo { display: block; margin-top: 6px; font-weight: bold; overflow-wrap: anywhere; }
+.galeria-autor { font-size: 11px; color: #a6a6a6; margin-top: 2px; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   #layout, #layout tbody, #layout tr, #layout td { display: block; width: 100% !important; }

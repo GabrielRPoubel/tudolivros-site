@@ -129,6 +129,15 @@ function atualizarBotoesTema() {
   $('tema-conforto').title = t('CONFORTO_DICA');
   $('tema-inverso').title = t('INVERSO_DICA');
   R.aplicarPreferencias($('leitor-area'), prefs);
+  aplicarFiltroPdf();
+}
+
+function aplicarFiltroPdf() {
+  const filtro = prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
+    : prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
+  document.querySelectorAll('.pdf-pagina, .leitor-iframe, .pdf-moldura').forEach((el) => {
+    el.style.filter = filtro;
+  });
 }
 
 function salvarTema(tema) {
@@ -209,6 +218,7 @@ async function mostrarPaginaPdf(n) {
   try {
     await R.renderizarPdfPagina(conteudo.doc, paginaPdf, canvas, camada, escalaPdf);
     totalOcorrencias = R.destacarTermo(camada, termoBusca);
+    aplicarFiltroPdf();
   } catch (e) {
     try { await conteudo.doc.cleanup(); } catch (_) { /* já limpo */ }
     usarPdfNativo();
@@ -223,6 +233,7 @@ async function mostrarPaginaPdf(n) {
   );
   $('cap-anterior').disabled = paginaPdf === 1;
   $('cap-proximo').disabled = paginaPdf === conteudo.total;
+  aplicarFiltroPdf();
   enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
   atualizarRodape();
   corpo.scrollTop = 0;
@@ -250,6 +261,7 @@ function usarPdfNativo() {
   );
   $('cap-anterior').disabled = paginaPdf === 1;
   $('cap-proximo').disabled = paginaPdf === conteudo.total;
+  aplicarFiltroPdf();
   enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
 }
 
@@ -603,6 +615,7 @@ function irParaPaginaPdf(n) {
       + ' · ' + t('PROGRESSO', Math.round((paginaPdf / conteudo.total) * 100));
     $('cap-anterior').disabled = paginaPdf === 1;
     $('cap-proximo').disabled = paginaPdf === conteudo.total;
+    aplicarFiltroPdf();
     enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
     return;
   }

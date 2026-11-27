@@ -261,7 +261,7 @@ async function carregar(inicial) {
     state.favoritos = eu.favoritos || [];
     state.depois = eu.depois || [];
     state.totalPaginas = resultado.paginas || 0;
-    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 3);
+    state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 1);
     const itens = resultado.itens || [];
     state.livros = state.paginaFeed === 0 ? itens : state.livros.concat(itens);
     if (caminhos().length >= 2) {
@@ -301,6 +301,27 @@ function renderContinuarMobile(app) {
   }
 }
 
+function renderGaleriaMobile(app, lista) {
+  const galeria = el('div', 'galeria');
+  for (const l of lista) {
+    const card = el('div', 'galeria-item');
+    const capaLink = linkTexto('', urlLivro(l));
+    if (l.image) {
+      const img = el('img', 'galeria-capa');
+      img.src = API_BASE + '/api/imagem/' + encodeURIComponent(l.image);
+      img.alt = l.title;
+      capaLink.appendChild(img);
+    } else {
+      capaLink.appendChild(el('div', 'galeria-capa galeria-sem-capa', t('SEM_IMAGEM')));
+    }
+    card.appendChild(capaLink);
+    card.appendChild(linkTexto(l.title, urlLivro(l), 'galeria-titulo'));
+    card.appendChild(el('div', 'galeria-autor', '- ' + l.autor));
+    galeria.appendChild(card);
+  }
+  app.appendChild(galeria);
+}
+
 function renderFeed(app) {
   renderContinuarMobile(app);
   const titulo = state.view === 'favoritos' ? t('FAVORITOS_TITULO')
@@ -322,12 +343,17 @@ function renderFeed(app) {
     return;
   }
 
+  if (state.view === 'favoritos') {
+    renderGaleriaMobile(app, lista);
+    return;
+  }
+
   for (const l of lista) {
     const card = el('div', 'card');
     card.appendChild(linkTexto(l.title, urlLivro(l), 'card-titulo'));
 
     const meta = el('div', 'card-meta');
-    meta.appendChild(linkTexto(t('TEXTO_DE', l.autor), urlAutor(l.autor)));
+    meta.appendChild(linkTexto('- ' + l.autor, urlAutor(l.autor)));
     meta.appendChild(document.createTextNode(' · ' + medida(l)));
     meta.appendChild(document.createTextNode(' · [' + String(l.formato || '').toUpperCase() + ']'));
     if (!l.isPublic) meta.appendChild(document.createTextNode(' · ' + t('PRIVADO')));
@@ -369,6 +395,19 @@ function renderFeed(app) {
   }
 }
 
+async function preencherMetadadosMobile(arquivo, tituloInput, autorInput) {
+  if (!arquivo || !state.token) return;
+  const dados = new FormData();
+  dados.append('arquivo', arquivo);
+  try {
+    const m = await api('/api/metadados', { method: 'POST', body: dados });
+    let preenchido = false;
+    if (m.titulo && !tituloInput.value) { tituloInput.value = m.titulo; preenchido = true; }
+    if (m.autor && !autorInput.value) { autorInput.value = m.autor; preenchido = true; }
+    if (preenchido) msg(t('METADADOS_PREENCHIDOS'));
+  } catch (_) { /* sem metadados ou sem login */ }
+}
+
 function renderUpload(app) {
   app.appendChild(el('p', 'secao-titulo', t('NOVO_LIVRO')));
 
@@ -386,6 +425,7 @@ function renderUpload(app) {
   const contador = el('small', 'contador', t('RESTANTES', 300));
   contador.id = 'descricao-contador';
 
+  arquivo.addEventListener('change', () => preencherMetadadosMobile(arquivo.files[0], titulo, autor));
   app.appendChild(campo(t('ARQUIVO'), arquivo, t('FORMATOS')));
   app.appendChild(campo(t('TITULO'), titulo));
   app.appendChild(campo(t('AUTOR_TEXTO'), autor));
@@ -448,6 +488,15 @@ function atualizarTemaMobile(area) {
   R.aplicarPreferencias(area, state.prefs);
   area.querySelectorAll('[data-tema]').forEach((b) => {
     b.classList.toggle('selecionado', b.dataset.tema === state.prefs.tema);
+  });
+  aplicarFiltroPdfMobile(area);
+}
+
+function aplicarFiltroPdfMobile(area) {
+  const filtro = state.prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
+    : state.prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
+  area.querySelectorAll('.pdf-pagina, .leitor-iframe, .pdf-moldura').forEach((el) => {
+    el.style.filter = filtro;
   });
 }
 
@@ -539,6 +588,7 @@ async function mostrarPaginaPdfMobile(area, n) {
   );
   area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
   area.querySelector('.cap-proximo').disabled = state.paginaPdf === state.conteudo.total;
+  aplicarFiltroPdfMobile(area);
   enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
   atualizarRodape(area);
   corpo.scrollTop = 0;
@@ -549,6 +599,7 @@ function irParaPaginaPdfMobile(area, n) {
     state.paginaPdf = Math.max(1, Math.min(state.conteudo.total, n));
     const iframe = area.querySelector('.leitor-iframe');
     if (iframe) iframe.src = state.conteudo.pdfUrl + '#view=FitH&page=' + state.paginaPdf;
+    aplicarFiltroPdfMobile(area);
     area.querySelector('.leitor-capitulo-titulo').textContent =
       t('PAGINA', state.paginaPdf, state.conteudo.total);
     area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
@@ -592,6 +643,7 @@ function usarPdfNativoMobile(area, livro) {
   );
   area.querySelector('.cap-anterior').disabled = state.paginaPdf === 1;
   area.querySelector('.cap-proximo').disabled = state.paginaPdf === state.conteudo.total;
+  aplicarFiltroPdfMobile(area);
   enviarProgresso(state.paginaPdf / state.conteudo.total, state.paginaPdf);
   atualizarRodape(area);
 }
