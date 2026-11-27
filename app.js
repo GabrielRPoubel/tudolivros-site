@@ -159,7 +159,9 @@ async function carregar(inicial) {
       api('/api/me'),
       api('/api/autores?lang=' + lang),
       api('/api/livros' + consulta),
-      state.token ? api('/api/progressos') : Promise.resolve([]),
+      state.token ? api('/api/progressos').catch(() => {
+        state.token = ''; localStorage.removeItem('tudolivros_token'); return [];
+      }) : Promise.resolve([]),
     ];
     const [eu, autores, resultado, progressos] = await Promise.all(pedidos);
     if (eu.user && eu.user.mod) {

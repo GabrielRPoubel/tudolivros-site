@@ -253,7 +253,9 @@ async function carregar(inicial) {
     const [eu, resultado, progressos] = await Promise.all([
       api('/api/me'),
       api('/api/livros' + consulta),
-      state.token ? api('/api/progressos') : Promise.resolve([]),
+      state.token ? api('/api/progressos').catch(() => {
+        state.token = ''; localStorage.removeItem('tudolivros_token'); return [];
+      }) : Promise.resolve([]),
     ]);
     state.me = eu.user;
     state.favoritos = eu.favoritos || [];
