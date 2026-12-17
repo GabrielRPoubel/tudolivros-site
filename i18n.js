@@ -108,6 +108,8 @@ const TEXTOS = {
     BATCH_ENVIANDO: 'Enviando...',
     BATCH_OK: 'Publicado!',
     BATCH_REMOVER: 'Remover',
+    FALTA_AUTOR: 'INFORME O AUTOR DO TEXTO.',
+    FALTA_GENERO: 'INFORME O GÊNERO DO LIVRO.',
   },
   en: {
     SISTEMA: 'SYSTEM ONLINE. LOG IN OR CREATE AN ACCOUNT TO PUBLISH.',
@@ -210,6 +212,8 @@ const TEXTOS = {
     BATCH_ENVIANDO: 'Uploading...',
     BATCH_OK: 'Published!',
     BATCH_REMOVER: 'Remove',
+    FALTA_AUTOR: 'ENTER THE TEXT AUTHOR.',
+    FALTA_GENERO: 'ENTER THE BOOK GENRE.',
   },
   es: {
     SISTEMA: 'SISTEMA EN LÍNEA. INICIA SESIÓN O CREA UNA CUENTA PARA PUBLICAR.',
@@ -312,6 +316,8 @@ const TEXTOS = {
     BATCH_ENVIANDO: 'Subiendo...',
     BATCH_OK: '¡Publicado!',
     BATCH_REMOVER: 'Quitar',
+    FALTA_AUTOR: 'ESCRIBE EL AUTOR DEL TEXTO.',
+    FALTA_GENERO: 'ESCRIBE EL GÉNERO DEL LIBRO.',
   },
 };
 
@@ -334,6 +340,8 @@ const ERROS_TRADUZIDOS = {
     'SEM PERMISSÃO.': 'No permission.',
     'MÁXIMO DE 2 COMENTÁRIOS POR LIVRO.': TEXTOS.en.COMMENT_LIMIT,
     'ISSO NÃO É SEU. NÃO MEXA.': 'This is not yours. Do not touch it.',
+    'INFORME O AUTOR DO TEXTO.': TEXTOS.en.FALTA_AUTOR,
+    'INFORME O GÊNERO DO LIVRO.': TEXTOS.en.FALTA_GENERO,
   },
   es: {
     'LOGIN OU SENHA ERRADOS. SE FODEU.': TEXTOS.es.ERRO_LOGIN,
@@ -347,6 +355,8 @@ const ERROS_TRADUZIDOS = {
     'SEM PERMISSÃO.': 'Sin permiso.',
     'MÁXIMO DE 2 COMENTÁRIOS POR LIVRO.': TEXTOS.es.COMMENT_LIMIT,
     'ISSO NÃO É SEU. NÃO MEXA.': 'Esto no es tuyo. No lo toques.',
+    'INFORME O AUTOR DO TEXTO.': TEXTOS.es.FALTA_AUTOR,
+    'INFORME O GÊNERO DO LIVRO.': TEXTOS.es.FALTA_GENERO,
   },
 };
 

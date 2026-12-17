@@ -598,8 +598,20 @@ function renderUploadBatch(app) {
 
   const botoes = el('div', 'botoes-form');
   const btnEnviar = botao(t('BATCH_ENVIAR'), async () => {
-    const pendentes = state.batchItens.filter((x) => x.estado === 'pronto' || (x.estado === 'erro' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)));
-    if (!pendentes.length) return msg(t('BATCH_VAZIO'));
+    if (!genero.value.trim()) return msg(t('FALTA_GENERO'));
+    const candidatos = state.batchItens.filter((x) => x.estado !== 'ok' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato));
+    const pendentes = [];
+    for (const item of candidatos) {
+      if (item.estado === 'erro' && (item.mensagem === t('CURTO_TXT') || item.mensagem === t('FORMATO_ERRADO'))) continue;
+      if (!(item.autor || autorPadrao.value).trim()) {
+        item.estado = 'erro';
+        item.mensagem = t('FALTA_AUTOR');
+        continue;
+      }
+      pendentes.push(item);
+    }
+    desenharLista();
+    if (!pendentes.length) return msg(candidatos.length ? t('FALTA_AUTOR') : t('BATCH_VAZIO'));
     btnEnviar.disabled = true;
     const lotes = [];
     let atual = []; let tam = 0;
@@ -1323,6 +1335,8 @@ async function fazerUpload(arquivoInput, tituloInput, autorInput, descricaoInput
   const arquivo = arquivoInput.files[0];
   const imagem = imagemInput.files[0];
   if (!arquivo) return msg(t('ESCOLHA_ARQUIVO'));
+  if (!autorInput.value.trim()) return msg(t('FALTA_AUTOR'));
+  if (!generoInput.value.trim()) return msg(t('FALTA_GENERO'));
   if (imagem && imagem.size > 1024 * 1024) return msg(t('IMG_GRANDE'));
 
   const formato = (arquivo.name.split('.').pop() || '').toLowerCase();
