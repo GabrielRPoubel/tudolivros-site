@@ -496,7 +496,8 @@ async function comentar() {
 
 function medida(l) {
   if (l.paginas) return t('PAGINAS', l.paginas);
-  return t('PALAVRAS', l.palavras || 0);
+  if (l.palavras > 0) return t('PAGINAS', Math.max(1, Math.round(l.palavras / 250)));
+  return t('SEM_PAGINAS');
 }
 
 function mostrarErroEp() {

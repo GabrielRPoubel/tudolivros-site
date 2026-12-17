@@ -146,7 +146,8 @@ function link(texto, href, acao) {
 
 function medida(l) {
   if (l.paginas) return t('PAGINAS', l.paginas);
-  return t('PALAVRAS', l.palavras || 0);
+  if (l.palavras > 0) return t('PAGINAS', Math.max(1, Math.round(l.palavras / 250)));
+  return t('SEM_PAGINAS');
 }
 
 async function carregar(inicial) {
@@ -483,7 +484,6 @@ function renderFeed() {
 
     const tdMedida = no('td');
     tdMedida.appendChild(no('span', null, medida(l)));
-    if (l.tempoLeitura) tdMedida.appendChild(no('span', 'privado', ' ' + t('MIN_LEITURA', l.tempoLeitura)));
     tr.appendChild(tdMedida);
     corpo.appendChild(tr);
   }
