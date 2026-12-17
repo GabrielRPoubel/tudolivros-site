@@ -54,6 +54,7 @@ async function api(caminho, opcoes = {}, revalidar = true) {
         init.targetAddressSpace = 'loopback';
       }
       const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -243,7 +244,6 @@ async function mostrarPaginaPdf(n) {
   );
   $('cap-anterior').disabled = paginaPdf === 1;
   $('cap-proximo').disabled = paginaPdf === conteudo.total;
-  aplicarFiltroPdf();
   enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
   atualizarRodape();
   corpo.scrollTop = 0;
@@ -271,7 +271,6 @@ function usarPdfNativo() {
   );
   $('cap-anterior').disabled = paginaPdf === 1;
   $('cap-proximo').disabled = paginaPdf === conteudo.total;
-  aplicarFiltroPdf();
   enviarProgresso(paginaPdf / conteudo.total, paginaPdf);
 }
 
@@ -491,8 +490,26 @@ function medida(l) {
   return t('PALAVRAS', l.palavras || 0);
 }
 
+function mostrarErroEp() {
+  const box = $('aviso-ep');
+  if (!box) return;
+  box.hidden = false;
+  box.textContent = '';
+  const aviso = no('div', 'aviso-servidor');
+  aviso.appendChild(no('h3', null, t('SERVIDOR_OFF_TITULO')));
+  aviso.appendChild(no('p', null, t('SERVIDOR_OFF_DICA')));
+  const tentar = no('button', null, t('TENTAR'));
+  tentar.type = 'button';
+  tentar.addEventListener('click', () => { box.hidden = true; main(); });
+  aviso.appendChild(tentar);
+  box.appendChild(aviso);
+}
+
 async function main() {
   $('voltar').href = urlComIdioma(BASE_PATH + '/');
+  $('aviso-ep').hidden = true;
+  $('status-ep').hidden = false;
+  statusEp(t('CARREGANDO'));
 
   const partes = location.pathname.split('/').filter(Boolean);
   if (partes[0] === 'tudolivros-site') partes.shift();
@@ -575,7 +592,7 @@ async function main() {
         if (!novo || !novo.trim()) return;
         try {
           await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
-          location.reload();
+          location.href = urlLivro({ ...livro, autor: novo.trim() });
         } catch (err) { statusEp('', !err.status); }
       });
       acoes.appendChild(trocarAutor);
@@ -598,6 +615,7 @@ async function main() {
     await carregarComentarios();
   } catch (e) {
     statusEp('', !e.status);
+    if (!e.status) mostrarErroEp();
   }
 }
 
@@ -634,7 +652,8 @@ function irParaPaginaPdf(n) {
 
 function ajustarFonte(delta) {
   if (conteudo && conteudo.tipo === 'pdfjs' && !modoPdfNativo) {
-    escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((escalaPdf + delta) * 100) / 100));
+    const passo = delta > 0 ? 0.15 : -0.15;
+    escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((escalaPdf + passo) * 100) / 100));
     mostrarPaginaPdf(paginaPdf);
     return;
   }
@@ -684,10 +703,9 @@ document.querySelectorAll('#menu-idioma button').forEach((b) => {
 
 $('btn-comentar').addEventListener('click', comentar);
 $('texto-comentario').addEventListener('keydown', (e) => { if (e.key === 'Enter') comentar(); });
-window.addEventListener('unhandledrejection', () => statusEp('', true));
 
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   await main();
 })();

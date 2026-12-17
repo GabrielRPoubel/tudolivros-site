@@ -69,18 +69,18 @@
 <main id="app" tabindex="-1"></main>
 
 <nav id="nav-inferior" class="nav-inferior" aria-label="Navegação principal">
-  <button type="button" data-aba="feed" aria-label="Feed" title="Feed">&#9776;</button>
-  <button type="button" data-aba="favoritos" aria-label="Favoritos" title="Favoritos">&#9733;</button>
-  <button type="button" data-aba="depois" aria-label="Ler depois" title="Ler depois">&#9719;</button>
-  <button type="button" data-aba="upload" aria-label="Publicar" title="Publicar">&#8593;</button>
-  <button type="button" data-aba="conta" aria-label="Conta" title="Conta">&#9678;</button>
+  <button type="button" data-aba="feed" aria-label="Feed" title="Feed"><span>&#9776;</span><small data-i18n="FEED">FEED</small></button>
+  <button type="button" data-aba="favoritos" aria-label="Favoritos" title="Favoritos"><span>&#9733;</span><small>FAV</small></button>
+  <button type="button" data-aba="depois" aria-label="Ler depois" title="Ler depois"><span>&#9719;</span><small>DEPOIS</small></button>
+  <button type="button" data-aba="upload" aria-label="Publicar" title="Publicar"><span>&#8593;</span><small data-i18n="UPLOAD">PUBLICAR</small></button>
+  <button type="button" data-aba="conta" aria-label="Conta" title="Conta"><span>&#9678;</span><small data-i18n="CONTA">CONTA</small></button>
 </nav>
 
 <input id="troca-imagem" type="file" accept="image/*" hidden>
 
 <script>
   ['i18n.js', 'reader.js', 'mobile.js'].forEach(function (arquivo) {
-    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261216a"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261216b"></scr' + 'ipt>');
   });
 </script>
 </body>

@@ -163,8 +163,8 @@ a { color: var(--texto); }
   margin-bottom: 18px;
   background: #000;
 }
-.leitor-barra { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-bottom: 1px solid var(--linha); }
-.leitor-barra .btn { min-height: 44px; font-size: 14px; }
+.leitor-barra { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--linha); }
+.leitor-barra .btn { min-height: 38px; padding: 6px 10px; font-size: 13px; }
 .leitor-capitulo {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 10px; border-bottom: 1px solid var(--linha); font-size: 12px; color: var(--suave);
@@ -176,9 +176,7 @@ a { color: var(--texto); }
   background: #000;
   color: var(--texto);
   overflow-wrap: anywhere;
-  max-height: 68vh;
-  overflow-y: auto;
-  min-height: 300px;
+  min-height: 240px;
 }
 .leitor-corpo h1, .leitor-corpo h2, .leitor-corpo h3 { line-height: 1.25; }
 .leitor-corpo img { max-width: 100%; height: auto; }
@@ -208,9 +206,7 @@ a { color: var(--texto); }
 }
 mark[data-tl] { background: #ffe066; color: #000; }
 .leitor-barra input[type=search] { flex: 1 1 100%; }
-.leitor-barra select { flex: 1 1 100%; }
 .leitor-conforto .pdf-pagina { filter: sepia(.35) saturate(.85); }
-.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
 .trecho { border: 1px solid var(--linha); padding: 10px; margin-bottom: 8px; font-size: 13px; }
 .trecho .trecho-meta { color: var(--suave); font-size: 11px; }
 
@@ -254,11 +250,12 @@ mark[data-tl] { background: #ffe066; color: #000; }
   padding-bottom: env(safe-area-inset-bottom);
 }
 .nav-inferior button {
-  flex: 1; min-height: 64px; padding: 0;
+  flex: 1; min-height: 64px; padding: 6px 2px;
   background: none; border: 0; border-top: 2px solid transparent;
-  color: var(--suave); font-size: 24px;
-  display: flex; align-items: center; justify-content: center;
+  color: var(--suave); font-size: 20px; line-height: 1.1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
 }
+.nav-inferior button small { font-size: 10px; letter-spacing: 0.3px; }
 .nav-inferior button.ativo { color: #fff; border-top-color: #fff; }
 .nav-inferior svg {
   width: 26px; height: 26px;

@@ -74,6 +74,7 @@ async function api(caminho, opcoes = {}, revalidar = true) {
         init.targetAddressSpace = 'loopback';
       }
       const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -232,6 +233,7 @@ function irPara(view) {
   if (view === 'conta' || view === 'upload') msg('');
   state.livro = null;
   state.conteudo = null;
+  state.paginaFeed = 0;
   state.view = view;
   if (view !== 'livro') state.livro = null;
   $('menu-idioma').hidden = true;
@@ -252,10 +254,12 @@ function render() {
 
 async function carregar(inicial) {
   try {
-    const lang = state.view === 'favoritos' || state.view === 'depois' ? 'all' : idiomaAtual;
+    const modoLista = state.view === 'favoritos' || state.view === 'depois';
+    const lang = modoLista ? 'all' : idiomaAtual;
     const filtro = state.filtroAutor ? '&autor=' + encodeURIComponent(state.filtroAutor) : '';
     const busca = state.busca ? '&q=' + encodeURIComponent(state.busca) : '';
-    const consulta = '?lang=' + lang + filtro + busca + '&page=' + state.paginaFeed + '&limit=20';
+    const paginacao = modoLista ? '' : ('&page=' + state.paginaFeed + '&limit=20');
+    const consulta = '?lang=' + lang + filtro + busca + paginacao;
     const [eu, resultado, progressos] = await Promise.all([
       api('/api/me'),
       api('/api/livros' + consulta),
@@ -266,10 +270,10 @@ async function carregar(inicial) {
     state.me = eu.user;
     state.favoritos = eu.favoritos || [];
     state.depois = eu.depois || [];
-    state.totalPaginas = resultado.paginas || 0;
+    const itens = Array.isArray(resultado) ? resultado : (resultado.itens || []);
+    state.totalPaginas = Array.isArray(resultado) ? 1 : (resultado.paginas || 0);
     state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 1);
-    const itens = resultado.itens || [];
-    state.livros = state.paginaFeed === 0 ? itens : state.livros.concat(itens);
+    state.livros = (modoLista || state.paginaFeed === 0) ? itens : state.livros.concat(itens);
     if (caminhos().length >= 2) {
       state.view = 'livro';
       $('app').textContent = '';
@@ -281,6 +285,15 @@ async function carregar(inicial) {
     if (inicial) msg(state.me ? t('TERCEIROS') : t('CRIAR_CONTA_DICA'));
   } catch (e) {
     msg(t('FALHA_CARREGAR', e.message), true);
+    const app = $('app');
+    if (app && state.view !== 'livro') {
+      app.textContent = '';
+      const box = el('div', 'card');
+      box.appendChild(el('p', 'secao-titulo', t('SERVIDOR_OFF_TITULO')));
+      box.appendChild(el('p', 'dica', t('SERVIDOR_OFF_DICA')));
+      box.appendChild(botao(t('TENTAR'), () => carregar(), 'primario largo'));
+      app.appendChild(box);
+    }
   }
 }
 
@@ -769,7 +782,8 @@ async function montarLeitor(area, livro) {
 
   function ajustarFonte(delta) {
     if (state.conteudo && state.conteudo.tipo === 'pdfjs' && !state.modoPdfNativo) {
-      state.escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((state.escalaPdf + delta) * 100) / 100));
+      const passo = delta > 0 ? 0.15 : -0.15;
+      state.escalaPdf = Math.max(0.7, Math.min(2.5, Math.round((state.escalaPdf + passo) * 100) / 100));
       mostrarPaginaPdfMobile(area, state.paginaPdf);
       return;
     }
@@ -956,7 +970,7 @@ async function renderLivro(app) {
       if (!novo || !novo.trim()) return;
       try {
         await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
-        location.reload();
+        location.href = urlLivro({ ...livro, autor: novo.trim() });
       } catch (e) { msg(tErro(e.message), !e.status); }
     }));
     if (state.me.mod) {
@@ -1251,11 +1265,8 @@ document.querySelectorAll('.menu-idioma button').forEach((b) => {
   });
 });
 
-window.addEventListener('unhandledrejection', () => msg('', true));
-window.addEventListener('error', () => msg('', true));
-
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   carregar(true);
 })();

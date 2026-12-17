@@ -77,6 +77,9 @@ async function api(caminho, opcoes = {}, revalidar = true) {
         init.targetAddressSpace = 'loopback';
       }
       const resposta = await fetch(base + caminho, init);
+      API_BASE = base;
+      const linkFeeds = $('link-feeds');
+      if (linkFeeds) linkFeeds.href = API_BASE + '/opds.xml';
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -151,10 +154,11 @@ function medida(l) {
 async function carregar(inicial) {
   try {
     const lang = state.modo ? 'all' : idiomaAtual;
+    const paginacao = state.modo ? '' : ('&page=' + state.paginaFeed + '&limit=20');
     const consulta = '?lang=' + lang
       + (state.filter ? '&autor=' + encodeURIComponent(state.filter) : '')
       + (state.busca ? '&q=' + encodeURIComponent(state.busca) : '')
-      + '&page=' + state.paginaFeed + '&limit=20';
+      + paginacao;
     const pedidos = [
       api('/api/me'),
       api('/api/autores?lang=' + lang),
@@ -173,9 +177,15 @@ async function carregar(inicial) {
     state.favoritos = eu.favoritos || [];
     state.depois = eu.depois || [];
     state.autores = autores;
-    state.livros = resultado.itens || [];
-    state.totalPaginas = resultado.paginas || 0;
-    state.totalItens = resultado.total || 0;
+    if (Array.isArray(resultado)) {
+      state.livros = resultado;
+      state.totalPaginas = 1;
+      state.totalItens = resultado.length;
+    } else {
+      state.livros = resultado.itens || [];
+      state.totalPaginas = resultado.paginas || 0;
+      state.totalItens = resultado.total || 0;
+    }
     state.continuar = progressos.filter((p) => p.progresso > 0 && p.progresso < 1).slice(0, 1);
     renderAuth();
     renderAutores();
@@ -260,6 +270,15 @@ function renderAutores() {
   for (const a of state.autores) {
     const linha = no('a', 'usuario' + (state.filter === a.autor ? ' ativo' : ''));
     linha.href = urlDoAutor(a.autor);
+    linha.addEventListener('click', (e) => {
+      e.preventDefault();
+      state.filter = a.autor;
+      state.modo = null;
+      state.paginaFeed = 0;
+      renderAuth();
+      renderAutores();
+      carregar();
+    });
     linha.appendChild(document.createTextNode(a.autor + ' '));
     linha.appendChild(no('span', 'qtd', '[' + a.count + ']'));
     box.appendChild(linha);
@@ -326,6 +345,14 @@ function renderGaleria(box, lista) {
     titulo.rel = 'noopener';
     card.appendChild(titulo);
     card.appendChild(no('div', 'galeria-autor', '- ' + l.autor));
+    const acoes = no('div', 'galeria-autor');
+    const ler = link(t('LER'), urlLivro(l));
+    ler.target = '_blank';
+    ler.rel = 'noopener';
+    acoes.appendChild(ler);
+    acoes.appendChild(document.createTextNode(' · '));
+    acoes.appendChild(link(t('DOWNLOAD'), null, () => baixar(l)));
+    card.appendChild(acoes);
     galeria.appendChild(card);
   }
   box.appendChild(galeria);
@@ -371,7 +398,7 @@ function renderFeed() {
   }
 
   const lista = listaVisivel();
-  $('busca-info').textContent = state.busca ? t('RESULTADOS', state.totalItens) : '';
+  $('busca-info').textContent = state.busca ? t('RESULTADOS', state.modo ? lista.length : state.totalItens) : '';
   const box = $('feed');
   box.textContent = '';
 
@@ -754,6 +781,11 @@ async function fazerUpload() {
     cropEstado = null;
     $('titulo').value = '';
     $('autor-texto').value = '';
+    $('genero').value = '';
+    $('serie').value = '';
+    $('volume').value = '';
+    $('ano').value = '';
+    $('tags').value = '';
     $('descricao').value = '';
     $('descricao-contador').textContent = t('RESTANTES', 300);
     msg(t('PUBLICADO'));
@@ -765,6 +797,7 @@ function abrirLista(tipo) {
   if (!state.me) return msg(t('PREENCHA'));
   state.modo = state.modo === tipo ? null : tipo;
   state.filter = null;
+  state.paginaFeed = 0;
   renderAuth();
   renderFeed();
   carregar();
@@ -839,12 +872,9 @@ document.querySelectorAll('#menu-idioma button').forEach((b) => {
 $('senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') autenticar('/api/login'); });
 $('login').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('senha').focus(); });
 
-window.addEventListener('unhandledrejection', () => msg('', true));
-window.addEventListener('error', () => msg('', true));
-
 (async function iniciar() {
-  await descobrirApi();
   aplicarTraducao();
+  await descobrirApi();
   api('/api/hits')
     .then((d) => { $('hits').textContent = d.hits; })
     .catch(() => { $('hits').textContent = '???'; });
