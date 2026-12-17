@@ -636,21 +636,21 @@ function barra(pct) {
   return '[' + '█'.repeat(cheios) + '░'.repeat(20 - cheios) + ']';
 }
 
-function enviarComProgresso(formData) {
+function enviarComProgresso(formData, rota = '/api/livros', prefixo = '') {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', API_BASE + '/api/livros');
+    xhr.open('POST', API_BASE + rota);
     xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
       const pct = Math.round((e.loaded / e.total) * 100);
       const mb = (n) => (n / 1024 / 1024).toFixed(1);
-      msg(`${t('ENVIANDO')} ${barra(pct)} ${pct}% (${mb(e.loaded)}/${mb(e.total)} MB)`);
+      msg(`${prefixo}${t('ENVIANDO')} ${barra(pct)} ${pct}% (${mb(e.loaded)}/${mb(e.total)} MB)`);
     };
     xhr.onload = () => {
       let dados = {};
       try { dados = JSON.parse(xhr.responseText); } catch (_) { /* vazio */ }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(dados);
+      if (xhr.status >= 200 && xhr.status < 300 || xhr.status === 400 && Array.isArray(dados.resultados)) resolve(dados);
       else reject(new Error(dados.error || 'ERRO HTTP ' + xhr.status));
     };
     xhr.onerror = () => reject(new Error(t('FALHA_REDE')));
@@ -801,8 +801,188 @@ function abrirLista(tipo) {
   carregar();
 }
 
+let batchItens = [];
+
+function selecionarModoUpload(modo) {
+  $('upload-unico-box').hidden = modo !== 'unico';
+  $('upload-batch-box').hidden = modo !== 'batch';
+  $('btn-modo-unico').classList.toggle('ativo', modo === 'unico');
+  $('btn-modo-batch').classList.toggle('ativo', modo === 'batch');
+}
+
+function renderBatchLista() {
+  const holder = $('batch-lista');
+  if (!holder) return;
+  holder.textContent = '';
+  batchItens.forEach((item, idx) => {
+    const row = no('div', 'batch-item');
+    row.appendChild(no('div', 'batch-nome', item.file.name + ' (' + (item.file.size / 1024 / 1024).toFixed(1) + ' MB)'));
+
+    const inpTitulo = document.createElement('input');
+    inpTitulo.type = 'text';
+    inpTitulo.maxLength = 120;
+    inpTitulo.placeholder = t('TITULO');
+    inpTitulo.value = item.title;
+    inpTitulo.disabled = item.estado === 'ok';
+    inpTitulo.addEventListener('input', () => { item.title = inpTitulo.value; });
+
+    const inpAutor = document.createElement('input');
+    inpAutor.type = 'text';
+    inpAutor.maxLength = 120;
+    inpAutor.placeholder = t('AUTOR_TEXTO');
+    inpAutor.value = item.autor;
+    inpAutor.disabled = item.estado === 'ok';
+    inpAutor.addEventListener('input', () => { item.autor = inpAutor.value; });
+
+    const stClass = item.estado === 'ok' ? 'ok' : (item.estado === 'erro' ? 'erro' : '');
+    const st = no('span', 'batch-status ' + stClass, item.mensagem || t('BATCH_AGUARDANDO'));
+
+    const btnRem = document.createElement('button');
+    btnRem.type = 'button';
+    btnRem.textContent = t('BATCH_REMOVER');
+    btnRem.addEventListener('click', () => {
+      batchItens.splice(idx, 1);
+      renderBatchLista();
+    });
+
+    row.appendChild(inpTitulo);
+    row.appendChild(inpAutor);
+    row.appendChild(st);
+    row.appendChild(btnRem);
+    holder.appendChild(row);
+  });
+}
+
+async function prepararArquivosBatch(fileList) {
+  const arquivos = Array.from(fileList || []);
+  if (!arquivos.length) return;
+  for (const file of arquivos) {
+    const formato = (file.name.split('.').pop() || '').toLowerCase();
+    const nomeBase = file.name.replace(/\.[^.]+$/, '');
+    const item = { file, formato, title: nomeBase.slice(0, 120), autor: '', estado: 'pendente', mensagem: t('BATCH_LENDO') };
+    batchItens.push(item);
+    renderBatchLista();
+
+    if (!['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato)) {
+      item.estado = 'erro';
+      item.mensagem = t('FORMATO_ERRADO');
+      renderBatchLista();
+      continue;
+    }
+    if (formato === 'txt' || formato === 'md') {
+      try {
+        const txt = await file.text();
+        if ((txt.match(/\S+/g) || []).length < 300) {
+          item.estado = 'erro';
+          item.mensagem = t('CURTO_TXT');
+          renderBatchLista();
+          continue;
+        }
+      } catch (_) { /* valida no servidor */ }
+    }
+    if (state.token && file.size <= 55 * 1024 * 1024) {
+      try {
+        const d = new FormData();
+        d.append('arquivo', file);
+        const m = await api('/api/metadados', { method: 'POST', body: d });
+        if (m.titulo) item.title = m.titulo;
+        if (m.autor) item.autor = m.autor;
+      } catch (_) { /* segue com nome do arquivo */ }
+    }
+    item.estado = 'pronto';
+    item.mensagem = t('BATCH_AGUARDANDO');
+    renderBatchLista();
+  }
+  $('batch-arquivos').value = '';
+}
+
+function agruparEmLotes(itens) {
+  const lotes = [];
+  let atual = [];
+  let tamanho = 0;
+  for (const item of itens) {
+    if (atual.length >= 4 || (atual.length > 0 && tamanho + item.file.size > 25 * 1024 * 1024)) {
+      lotes.push(atual);
+      atual = [];
+      tamanho = 0;
+    }
+    atual.push(item);
+    tamanho += item.file.size;
+  }
+  if (atual.length) lotes.push(atual);
+  return lotes;
+}
+
+async function fazerUploadBatch() {
+  const pendentes = batchItens.filter((x) => x.estado === 'pronto' || x.estado === 'erro' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato));
+  if (!pendentes.length) return msg(t('BATCH_VAZIO'));
+
+  const btn = $('btn-upload-batch');
+  btn.disabled = true;
+  let totalOk = 0;
+  const lotes = agruparEmLotes(pendentes);
+
+  try {
+    for (let li = 0; li < lotes.length; li++) {
+      const lote = lotes[li];
+      const dados = new FormData();
+      const itensMeta = [];
+      for (const item of lote) {
+        item.estado = 'enviando';
+        item.mensagem = t('BATCH_ENVIANDO');
+        dados.append('arquivos', item.file);
+        itensMeta.push({
+          title: item.title,
+          autor: item.autor || $('batch-autor').value,
+          genero: $('batch-genero').value,
+          serie: $('batch-serie').value,
+          tags: $('batch-tags').value,
+          lang: idiomaAtual,
+          isPublic: $('batch-publico').checked ? '1' : '0',
+        });
+      }
+      dados.append('itens', JSON.stringify(itensMeta));
+      dados.append('autor', $('batch-autor').value);
+      dados.append('genero', $('batch-genero').value);
+      dados.append('serie', $('batch-serie').value);
+      dados.append('tags', $('batch-tags').value);
+      dados.append('lang', idiomaAtual);
+      dados.append('isPublic', $('batch-publico').checked ? '1' : '0');
+      renderBatchLista();
+
+      try {
+        const resp = await enviarComProgresso(dados, '/api/livros/batch', `[${li + 1}/${lotes.length}] `);
+        for (const r of (resp.resultados || [])) {
+          const item = lote[r.index];
+          if (!item) continue;
+          if (r.ok) {
+            item.estado = 'ok';
+            item.mensagem = t('BATCH_OK');
+            totalOk++;
+          } else {
+            item.estado = 'erro';
+            item.mensagem = tErro(r.error || 'ERRO');
+          }
+        }
+      } catch (e) {
+        for (const item of lote) {
+          item.estado = 'erro';
+          item.mensagem = tErro(e.message);
+        }
+      }
+      renderBatchLista();
+    }
+    msg(t('BATCH_RESUMO', totalOk, pendentes.length));
+    if (totalOk > 0) await carregar();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function alternarUpload() {
-  $('upload-panel').hidden = !$('upload-panel').hidden;
+  const abrir = $('upload-panel').hidden;
+  $('upload-panel').hidden = !abrir;
+  if (abrir) selecionarModoUpload(null);
 }
 
 $('btn-entrar').addEventListener('click', () => autenticar('/api/login'));
@@ -810,6 +990,10 @@ $('btn-criar').addEventListener('click', () => autenticar('/api/register'));
 $('btn-sair').addEventListener('click', sair);
 $('btn-upload').addEventListener('click', fazerUpload);
 $('btn-upload-panel').addEventListener('click', alternarUpload);
+$('btn-modo-unico').addEventListener('click', () => selecionarModoUpload('unico'));
+$('btn-modo-batch').addEventListener('click', () => selecionarModoUpload('batch'));
+$('batch-arquivos').addEventListener('change', () => prepararArquivosBatch($('batch-arquivos').files));
+$('btn-upload-batch').addEventListener('click', fazerUploadBatch);
 $('troca-imagem').addEventListener('change', trocarImagem);
 $('btn-trocar').addEventListener('click', () => { $('trocar-panel').hidden = !$('trocar-panel').hidden; });
 $('btn-cancela-senha').addEventListener('click', () => { $('trocar-panel').hidden = true; });

@@ -53,6 +53,8 @@ const state = {
   continuar: [],
   timerProgresso: null,
   autorSlug: '',
+  uploadModo: null,
+  batchItens: [],
 };
 
 function msg(texto, erro) {
@@ -231,6 +233,10 @@ function atualizarCabecalho() {
 
 function irPara(view) {
   if (view === 'upload' && !state.me) view = 'conta';
+  if (view === 'upload') {
+    state.uploadModo = null;
+    state.batchItens = [];
+  }
   if (view === 'conta' || view === 'upload') msg('');
   state.livro = null;
   state.conteudo = null;
@@ -429,6 +435,22 @@ async function preencherMetadadosMobile(arquivo, tituloInput, autorInput) {
 }
 
 function renderUpload(app) {
+  const modos = el('div', 'upload-modos');
+  const btnUnico = botao(t('UPLOAD_UNICO'), () => {
+    state.uploadModo = 'unico';
+    render();
+  }, state.uploadModo === 'unico' ? 'primario' : '');
+  const btnBatch = botao(t('UPLOAD_BATCH'), () => {
+    state.uploadModo = 'batch';
+    render();
+  }, state.uploadModo === 'batch' ? 'primario' : '');
+  modos.appendChild(btnUnico);
+  modos.appendChild(btnBatch);
+  app.appendChild(modos);
+
+  if (!state.uploadModo) return;
+  if (state.uploadModo === 'batch') return renderUploadBatch(app);
+
   app.appendChild(el('p', 'secao-titulo', t('NOVO_LIVRO')));
 
   const arquivo = el('input'); arquivo.type = 'file'; arquivo.id = 'arquivo'; arquivo.accept = '.txt,.md,.pdf,.epub,.mobi';
@@ -471,6 +493,188 @@ function renderUpload(app) {
 
   const botoes = el('div', 'botoes-form');
   botoes.appendChild(botao(t('FAZER_UPLOAD'), () => fazerUpload(arquivo, titulo, autor, descricao, imagem, publico, genero, serie, volume, ano, tags), 'primario largo'));
+  botoes.appendChild(botao(t('CANCELAR'), () => irPara('feed'), 'largo'));
+  app.appendChild(botoes);
+}
+
+function renderUploadBatch(app) {
+  app.appendChild(el('p', 'secao-titulo', t('BATCH_TITULO')));
+
+  const arquivosInput = el('input');
+  arquivosInput.type = 'file';
+  arquivosInput.id = 'batch-arquivos-mobile';
+  arquivosInput.accept = '.txt,.md,.pdf,.epub,.mobi';
+  arquivosInput.multiple = true;
+
+  const autorPadrao = el('input'); autorPadrao.type = 'text'; autorPadrao.id = 'batch-autor-mobile'; autorPadrao.maxLength = 120;
+  const genero = el('input'); genero.type = 'text'; genero.id = 'batch-genero-mobile'; genero.maxLength = 60;
+  const serie = el('input'); serie.type = 'text'; serie.id = 'batch-serie-mobile'; serie.maxLength = 80;
+  const tags = el('input'); tags.type = 'text'; tags.id = 'batch-tags-mobile'; tags.maxLength = 300;
+  const publico = el('input'); publico.type = 'checkbox'; publico.id = 'batch-publico-mobile'; publico.checked = true;
+
+  app.appendChild(campo(t('BATCH_ARQUIVOS'), arquivosInput, t('BATCH_DICA')));
+  app.appendChild(campo(t('BATCH_AUTOR_PADRAO'), autorPadrao));
+  app.appendChild(campo(t('GENERO'), genero));
+  app.appendChild(campo(t('SERIE'), serie));
+  app.appendChild(campo(t('TAGS'), tags));
+
+  const check = el('label', 'campo check');
+  check.appendChild(publico);
+  check.appendChild(el('span', null, t('PUBLICO')));
+  check.htmlFor = 'batch-publico-mobile';
+  app.appendChild(check);
+
+  const listaHolder = el('div', 'batch-lista');
+  app.appendChild(listaHolder);
+
+  function desenharLista() {
+    listaHolder.textContent = '';
+    state.batchItens.forEach((item, idx) => {
+      const card = el('div', 'batch-item');
+      card.appendChild(el('div', 'batch-nome', item.file.name + ' (' + (item.file.size / 1024 / 1024).toFixed(1) + ' MB)'));
+
+      const inpTitulo = document.createElement('input');
+      inpTitulo.type = 'text'; inpTitulo.maxLength = 120; inpTitulo.placeholder = t('TITULO');
+      inpTitulo.value = item.title; inpTitulo.disabled = item.estado === 'ok';
+      inpTitulo.addEventListener('input', () => { item.title = inpTitulo.value; });
+
+      const inpAutor = document.createElement('input');
+      inpAutor.type = 'text'; inpAutor.maxLength = 120; inpAutor.placeholder = t('AUTOR_TEXTO');
+      inpAutor.value = item.autor; inpAutor.disabled = item.estado === 'ok';
+      inpAutor.addEventListener('input', () => { item.autor = inpAutor.value; });
+
+      const rodape = el('div', 'batch-rodape');
+      const stClass = item.estado === 'ok' ? 'ok' : (item.estado === 'erro' ? 'erro' : '');
+      rodape.appendChild(el('span', 'batch-status ' + stClass, item.mensagem || t('BATCH_AGUARDANDO')));
+      rodape.appendChild(botao(t('BATCH_REMOVER'), () => {
+        state.batchItens.splice(idx, 1);
+        desenharLista();
+      }));
+
+      card.appendChild(inpTitulo);
+      card.appendChild(inpAutor);
+      card.appendChild(rodape);
+      listaHolder.appendChild(card);
+    });
+  }
+
+  arquivosInput.addEventListener('change', async () => {
+    const selecionados = Array.from(arquivosInput.files || []);
+    if (!selecionados.length) return;
+    for (const file of selecionados) {
+      const formato = (file.name.split('.').pop() || '').toLowerCase();
+      const nomeBase = file.name.replace(/\.[^.]+$/, '');
+      const item = { file, formato, title: nomeBase.slice(0, 120), autor: '', estado: 'pendente', mensagem: t('BATCH_LENDO') };
+      state.batchItens.push(item);
+      desenharLista();
+      if (!['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato)) {
+        item.estado = 'erro'; item.mensagem = t('FORMATO_ERRADO'); desenharLista(); continue;
+      }
+      if (formato === 'txt' || formato === 'md') {
+        try {
+          const txt = await file.text();
+          if ((txt.match(/\S+/g) || []).length < 300) {
+            item.estado = 'erro'; item.mensagem = t('CURTO_TXT'); desenharLista(); continue;
+          }
+        } catch (_) { /* valida no servidor */ }
+      }
+      if (state.token && file.size <= 55 * 1024 * 1024) {
+        try {
+          const d = new FormData();
+          d.append('arquivo', file);
+          const m = await api('/api/metadados', { method: 'POST', body: d });
+          if (m.titulo) item.title = m.titulo;
+          if (m.autor) item.autor = m.autor;
+        } catch (_) { /* segue */ }
+      }
+      item.estado = 'pronto';
+      item.mensagem = t('BATCH_AGUARDANDO');
+      desenharLista();
+    }
+    arquivosInput.value = '';
+  });
+
+  desenharLista();
+
+  const botoes = el('div', 'botoes-form');
+  const btnEnviar = botao(t('BATCH_ENVIAR'), async () => {
+    const pendentes = state.batchItens.filter((x) => x.estado === 'pronto' || (x.estado === 'erro' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)));
+    if (!pendentes.length) return msg(t('BATCH_VAZIO'));
+    btnEnviar.disabled = true;
+    const lotes = [];
+    let atual = []; let tam = 0;
+    for (const item of pendentes) {
+      if (atual.length >= 4 || (atual.length > 0 && tam + item.file.size > 25 * 1024 * 1024)) {
+        lotes.push(atual); atual = []; tam = 0;
+      }
+      atual.push(item); tam += item.file.size;
+    }
+    if (atual.length) lotes.push(atual);
+
+    let totalOk = 0;
+    try {
+      for (let li = 0; li < lotes.length; li++) {
+        const lote = lotes[li];
+        const dados = new FormData();
+        const itensMeta = [];
+        for (const item of lote) {
+          item.estado = 'enviando';
+          item.mensagem = t('BATCH_ENVIANDO');
+          dados.append('arquivos', item.file);
+          itensMeta.push({
+            title: item.title,
+            autor: item.autor || autorPadrao.value,
+            genero: genero.value,
+            serie: serie.value,
+            tags: tags.value,
+            lang: idiomaAtual,
+            isPublic: publico.checked ? '1' : '0',
+          });
+        }
+        dados.append('itens', JSON.stringify(itensMeta));
+        dados.append('autor', autorPadrao.value);
+        dados.append('genero', genero.value);
+        dados.append('serie', serie.value);
+        dados.append('tags', tags.value);
+        dados.append('lang', idiomaAtual);
+        dados.append('isPublic', publico.checked ? '1' : '0');
+        desenharLista();
+
+        try {
+          const resp = await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', API_BASE + '/api/livros/batch');
+            xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
+            xhr.upload.onprogress = (e) => {
+              if (e.lengthComputable) msg(`[${li + 1}/${lotes.length}] ${t('ENVIANDO')} ${Math.round((e.loaded / e.total) * 100)}%`);
+            };
+            xhr.onload = () => {
+              let d = {};
+              try { d = JSON.parse(xhr.responseText); } catch (_) { /* vazio */ }
+              if ((xhr.status >= 200 && xhr.status < 300) || (xhr.status === 400 && Array.isArray(d.resultados))) resolve(d);
+              else reject(new Error(d.error || 'ERRO HTTP ' + xhr.status));
+            };
+            xhr.onerror = () => reject(new Error(t('FALHA_REDE')));
+            xhr.send(dados);
+          });
+          for (const r of (resp.resultados || [])) {
+            const item = lote[r.index];
+            if (!item) continue;
+            if (r.ok) { item.estado = 'ok'; item.mensagem = t('BATCH_OK'); totalOk++; }
+            else { item.estado = 'erro'; item.mensagem = tErro(r.error || 'ERRO'); }
+          }
+        } catch (e) {
+          for (const item of lote) { item.estado = 'erro'; item.mensagem = tErro(e.message); }
+        }
+        desenharLista();
+      }
+      msg(t('BATCH_RESUMO', totalOk, pendentes.length));
+      if (totalOk > 0) await carregar();
+    } finally {
+      btnEnviar.disabled = false;
+    }
+  }, 'primario largo');
+  botoes.appendChild(btnEnviar);
   botoes.appendChild(botao(t('CANCELAR'), () => irPara('feed'), 'largo'));
   app.appendChild(botoes);
 }
