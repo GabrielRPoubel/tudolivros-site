@@ -804,6 +804,7 @@ function abrirLista(tipo) {
 }
 
 let batchItens = [];
+let batchPreparando = null;
 
 function selecionarModoUpload(modo) {
   $('upload-unico-box').hidden = modo !== 'unico';
@@ -823,7 +824,7 @@ function renderBatchLista() {
     const inpTitulo = document.createElement('input');
     inpTitulo.type = 'text';
     inpTitulo.maxLength = 120;
-    inpTitulo.placeholder = t('TITULO');
+    inpTitulo.placeholder = item.nomeBase || t('TITULO');
     inpTitulo.value = item.title;
     inpTitulo.disabled = item.estado === 'ok';
     inpTitulo.addEventListener('input', () => { item.title = inpTitulo.value; });
@@ -856,46 +857,38 @@ function renderBatchLista() {
 }
 
 async function prepararArquivosBatch(fileList) {
+  if (batchPreparando) await batchPreparando;
   const arquivos = Array.from(fileList || []);
   if (!arquivos.length) return;
-  for (const file of arquivos) {
-    const formato = (file.name.split('.').pop() || '').toLowerCase();
-    const nomeBase = file.name.replace(/\.[^.]+$/, '');
-    const item = { file, formato, title: nomeBase.slice(0, 120), autor: '', estado: 'pendente', mensagem: t('BATCH_LENDO') };
-    batchItens.push(item);
+  batchPreparando = (async () => {
+    for (const file of arquivos) {
+      const formato = (file.name.split('.').pop() || '').toLowerCase();
+      const nomeBase = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
+      const valido = ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato);
+      const item = {
+        file,
+        formato,
+        nomeBase,
+        title: '',
+        autor: '',
+        estado: valido ? 'pronto' : 'erro',
+        mensagem: valido ? t('BATCH_AGUARDANDO') : t('FORMATO_ERRADO'),
+      };
+      if (valido && (formato === 'txt' || formato === 'md')) {
+        try {
+          const txt = await file.text();
+          if ((txt.match(/\S+/g) || []).length < 300) {
+            item.estado = 'erro';
+            item.mensagem = t('CURTO_TXT');
+          }
+        } catch (_) { /* valida no servidor */ }
+      }
+      batchItens.push(item);
+    }
     renderBatchLista();
-
-    if (!['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato)) {
-      item.estado = 'erro';
-      item.mensagem = t('FORMATO_ERRADO');
-      renderBatchLista();
-      continue;
-    }
-    if (formato === 'txt' || formato === 'md') {
-      try {
-        const txt = await file.text();
-        if ((txt.match(/\S+/g) || []).length < 300) {
-          item.estado = 'erro';
-          item.mensagem = t('CURTO_TXT');
-          renderBatchLista();
-          continue;
-        }
-      } catch (_) { /* valida no servidor */ }
-    }
-    if (state.token && file.size <= 55 * 1024 * 1024) {
-      try {
-        const d = new FormData();
-        d.append('arquivo', file);
-        const m = await api('/api/metadados', { method: 'POST', body: d });
-        if (m.titulo) item.title = m.titulo;
-        if (m.autor) item.autor = m.autor;
-      } catch (_) { /* segue com nome do arquivo */ }
-    }
-    item.estado = 'pronto';
-    item.mensagem = t('BATCH_AGUARDANDO');
-    renderBatchLista();
-  }
-  $('batch-arquivos').value = '';
+    $('batch-arquivos').value = '';
+  })().finally(() => { batchPreparando = null; });
+  return batchPreparando;
 }
 
 function agruparEmLotes(itens) {
@@ -916,8 +909,13 @@ function agruparEmLotes(itens) {
 }
 
 async function fazerUploadBatch() {
+  if (batchPreparando) await batchPreparando;
+  const inputArquivos = $('batch-arquivos');
+  if (inputArquivos && inputArquivos.files && inputArquivos.files.length) {
+    await prepararArquivosBatch(inputArquivos.files);
+  }
   const pendentes = batchItens.filter(
-    (x) => (x.estado === 'pronto' || x.estado === 'erro')
+    (x) => x.estado !== 'ok' && x.estado !== 'enviando'
       && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)
       && x.mensagem !== t('CURTO_TXT') && x.mensagem !== t('FORMATO_ERRADO')
   );

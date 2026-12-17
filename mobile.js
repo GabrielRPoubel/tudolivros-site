@@ -534,7 +534,7 @@ function renderUploadBatch(app) {
       card.appendChild(el('div', 'batch-nome', item.file.name + ' (' + (item.file.size / 1024 / 1024).toFixed(1) + ' MB)'));
 
       const inpTitulo = document.createElement('input');
-      inpTitulo.type = 'text'; inpTitulo.maxLength = 120; inpTitulo.placeholder = t('TITULO');
+      inpTitulo.type = 'text'; inpTitulo.maxLength = 120; inpTitulo.placeholder = item.nomeBase || t('TITULO');
       inpTitulo.value = item.title; inpTitulo.disabled = item.estado === 'ok';
       inpTitulo.addEventListener('input', () => { item.title = inpTitulo.value; });
 
@@ -558,48 +558,53 @@ function renderUploadBatch(app) {
     });
   }
 
-  arquivosInput.addEventListener('change', async () => {
-    const selecionados = Array.from(arquivosInput.files || []);
+  let batchPreparandoMobile = null;
+  async function prepararArquivosMobile(fileList) {
+    if (batchPreparandoMobile) await batchPreparandoMobile;
+    const selecionados = Array.from(fileList || []);
     if (!selecionados.length) return;
-    for (const file of selecionados) {
-      const formato = (file.name.split('.').pop() || '').toLowerCase();
-      const nomeBase = file.name.replace(/\.[^.]+$/, '');
-      const item = { file, formato, title: nomeBase.slice(0, 120), autor: '', estado: 'pendente', mensagem: t('BATCH_LENDO') };
-      state.batchItens.push(item);
+    batchPreparandoMobile = (async () => {
+      for (const file of selecionados) {
+        const formato = (file.name.split('.').pop() || '').toLowerCase();
+        const nomeBase = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
+        const valido = ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato);
+        const item = {
+          file,
+          formato,
+          nomeBase,
+          title: '',
+          autor: '',
+          estado: valido ? 'pronto' : 'erro',
+          mensagem: valido ? t('BATCH_AGUARDANDO') : t('FORMATO_ERRADO'),
+        };
+        if (valido && (formato === 'txt' || formato === 'md')) {
+          try {
+            const txt = await file.text();
+            if ((txt.match(/\S+/g) || []).length < 300) {
+              item.estado = 'erro'; item.mensagem = t('CURTO_TXT');
+            }
+          } catch (_) { /* valida no servidor */ }
+        }
+        state.batchItens.push(item);
+      }
       desenharLista();
-      if (!['txt', 'md', 'pdf', 'epub', 'mobi'].includes(formato)) {
-        item.estado = 'erro'; item.mensagem = t('FORMATO_ERRADO'); desenharLista(); continue;
-      }
-      if (formato === 'txt' || formato === 'md') {
-        try {
-          const txt = await file.text();
-          if ((txt.match(/\S+/g) || []).length < 300) {
-            item.estado = 'erro'; item.mensagem = t('CURTO_TXT'); desenharLista(); continue;
-          }
-        } catch (_) { /* valida no servidor */ }
-      }
-      if (state.token && file.size <= 55 * 1024 * 1024) {
-        try {
-          const d = new FormData();
-          d.append('arquivo', file);
-          const m = await api('/api/metadados', { method: 'POST', body: d });
-          if (m.titulo) item.title = m.titulo;
-          if (m.autor) item.autor = m.autor;
-        } catch (_) { /* segue */ }
-      }
-      item.estado = 'pronto';
-      item.mensagem = t('BATCH_AGUARDANDO');
-      desenharLista();
-    }
-    arquivosInput.value = '';
-  });
+      arquivosInput.value = '';
+    })().finally(() => { batchPreparandoMobile = null; });
+    return batchPreparandoMobile;
+  }
+
+  arquivosInput.addEventListener('change', () => prepararArquivosMobile(arquivosInput.files));
 
   desenharLista();
 
   const botoes = el('div', 'botoes-form');
   const btnEnviar = botao(t('BATCH_ENVIAR'), async () => {
+    if (batchPreparandoMobile) await batchPreparandoMobile;
+    if (arquivosInput.files && arquivosInput.files.length) {
+      await prepararArquivosMobile(arquivosInput.files);
+    }
     const pendentes = state.batchItens.filter(
-      (x) => (x.estado === 'pronto' || x.estado === 'erro')
+      (x) => x.estado !== 'ok' && x.estado !== 'enviando'
         && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)
         && x.mensagem !== t('CURTO_TXT') && x.mensagem !== t('FORMATO_ERRADO')
     );
