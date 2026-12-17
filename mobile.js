@@ -4,14 +4,15 @@ const $ = (id) => document.getElementById(id);
 const R = window.TudolivrosReader;
 
 const SITE_DOMAINS = ['gabrielrpoubel.github.io'];
-let API_BASES = SITE_DOMAINS.includes(location.hostname.toLowerCase())
+const BASE_PATH = location.pathname.startsWith('/tudolivros-site') ? '/tudolivros-site' : '';
+let API_BASES = (SITE_DOMAINS.includes(location.hostname.toLowerCase()) || !!BASE_PATH)
   ? ['http://localhost:3001', 'http://127.0.0.1:3001'] : [''];
 let API_BASE = API_BASES[0];
 let TUNNEL_URL = '';
 let TUNNEL_PROXY = '';
 
 async function descobrirApi() {
-  if (!SITE_DOMAINS.includes(location.hostname.toLowerCase())) return;
+  if (!noSite()) return;
   try {
     const resposta = await fetch(new URL('tunnel-url.json', document.baseURI).href, { cache: 'no-store' });
     if (resposta.ok) {
@@ -156,22 +157,26 @@ function medida(l) {
 }
 
 function noSite() {
-  return SITE_DOMAINS.includes(location.hostname.toLowerCase());
+  return SITE_DOMAINS.includes(location.hostname.toLowerCase()) || !!BASE_PATH;
 }
 
 function urlLivro(l) {
   const p = new URLSearchParams();
   p.set('lang', idiomaAtual);
-  if (noSite()) p.set('mobile', '1');
-  return '/mobile/' + encodeURIComponent(R.slug(l.autor || 'desconhecido'))
-    + '/' + encodeURIComponent(R.slug(l.title)) + '?' + p.toString();
+  const slugCaminho = encodeURIComponent(R.slug(l.autor || 'desconhecido'))
+    + '/' + encodeURIComponent(R.slug(l.title));
+  if (noSite()) {
+    p.set('mobile', '1');
+    return BASE_PATH + '/mobile.html?ep=' + encodeURIComponent(slugCaminho) + '&' + p.toString();
+  }
+  return '/mobile/' + slugCaminho + '?' + p.toString();
 }
 
 function urlInicio() {
   const p = new URLSearchParams();
   p.set('lang', idiomaAtual);
   if (noSite()) p.set('mobile', '1');
-  return '/mobile.html?' + p.toString();
+  return BASE_PATH + '/mobile.html?' + p.toString();
 }
 
 function urlAutor(autor) {
@@ -179,13 +184,14 @@ function urlAutor(autor) {
   p.set('lang', idiomaAtual);
   p.set('autor', autor);
   if (noSite()) p.set('mobile', '1');
-  return '/mobile.html?' + p.toString();
+  return BASE_PATH + '/mobile.html?' + p.toString();
 }
 
 function caminhos() {
   const ep = new URLSearchParams(location.search).get('ep');
-  if (ep) return ep.split('/').filter(Boolean);
+  if (ep) return ep.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
   const partes = location.pathname.split('/').filter(Boolean);
+  if (partes[0] === 'tudolivros-site') partes.shift();
   if (partes[0] === 'mobile') partes.shift();
   return partes;
 }
@@ -1241,7 +1247,7 @@ document.querySelectorAll('.menu-idioma button').forEach((b) => {
       if (ep) params.set('ep', ep);
       if (state.filtroAutor) params.set('autor', state.filtroAutor);
     }
-    location.href = '/mobile.html?' + params.toString();
+    location.href = BASE_PATH + '/mobile.html?' + params.toString();
   });
 });
 
