@@ -916,21 +916,12 @@ function agruparEmLotes(itens) {
 }
 
 async function fazerUploadBatch() {
-  if (!$('batch-genero').value.trim()) return msg(t('FALTA_GENERO'));
-  const autorPadrao = $('batch-autor').value.trim();
-  const candidatos = batchItens.filter((x) => x.estado !== 'ok' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato));
-  const pendentes = [];
-  for (const item of candidatos) {
-    if (item.estado === 'erro' && (item.mensagem === t('CURTO_TXT') || item.mensagem === t('FORMATO_ERRADO'))) continue;
-    if (!(item.autor || autorPadrao).trim()) {
-      item.estado = 'erro';
-      item.mensagem = t('FALTA_AUTOR');
-      continue;
-    }
-    pendentes.push(item);
-  }
-  renderBatchLista();
-  if (!pendentes.length) return msg(candidatos.length ? t('FALTA_AUTOR') : t('BATCH_VAZIO'));
+  const pendentes = batchItens.filter(
+    (x) => (x.estado === 'pronto' || x.estado === 'erro')
+      && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)
+      && x.mensagem !== t('CURTO_TXT') && x.mensagem !== t('FORMATO_ERRADO')
+  );
+  if (!pendentes.length) return msg(t('BATCH_VAZIO'));
 
   const btn = $('btn-upload-batch');
   btn.disabled = true;

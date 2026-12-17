@@ -598,20 +598,12 @@ function renderUploadBatch(app) {
 
   const botoes = el('div', 'botoes-form');
   const btnEnviar = botao(t('BATCH_ENVIAR'), async () => {
-    if (!genero.value.trim()) return msg(t('FALTA_GENERO'));
-    const candidatos = state.batchItens.filter((x) => x.estado !== 'ok' && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato));
-    const pendentes = [];
-    for (const item of candidatos) {
-      if (item.estado === 'erro' && (item.mensagem === t('CURTO_TXT') || item.mensagem === t('FORMATO_ERRADO'))) continue;
-      if (!(item.autor || autorPadrao.value).trim()) {
-        item.estado = 'erro';
-        item.mensagem = t('FALTA_AUTOR');
-        continue;
-      }
-      pendentes.push(item);
-    }
-    desenharLista();
-    if (!pendentes.length) return msg(candidatos.length ? t('FALTA_AUTOR') : t('BATCH_VAZIO'));
+    const pendentes = state.batchItens.filter(
+      (x) => (x.estado === 'pronto' || x.estado === 'erro')
+        && ['txt', 'md', 'pdf', 'epub', 'mobi'].includes(x.formato)
+        && x.mensagem !== t('CURTO_TXT') && x.mensagem !== t('FORMATO_ERRADO')
+    );
+    if (!pendentes.length) return msg(t('BATCH_VAZIO'));
     btnEnviar.disabled = true;
     const lotes = [];
     let atual = []; let tam = 0;
