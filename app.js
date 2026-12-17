@@ -78,8 +78,6 @@ async function api(caminho, opcoes = {}, revalidar = true) {
       }
       const resposta = await fetch(base + caminho, init);
       API_BASE = base;
-      const linkFeeds = $('link-feeds');
-      if (linkFeeds) linkFeeds.href = API_BASE + '/opds.xml';
       let dados = {};
       try { dados = await resposta.json(); } catch (_) { /* resposta sem JSON */ }
       if (!resposta.ok) {
@@ -873,6 +871,21 @@ $('senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') autentica
 $('login').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('senha').focus(); });
 
 (async function iniciar() {
+  const logoInicio = $('logo-inicio');
+  if (logoInicio) {
+    logoInicio.href = urlComIdioma(BASE_PATH + '/');
+    logoInicio.addEventListener('click', (e) => {
+      e.preventDefault();
+      state.filter = null;
+      state.modo = null;
+      state.busca = '';
+      state.paginaFeed = 0;
+      if ($('busca')) $('busca').value = '';
+      renderAuth();
+      renderAutores();
+      carregar();
+    });
+  }
   aplicarTraducao();
   await descobrirApi();
   api('/api/hits')

@@ -10,7 +10,7 @@
     document.write('<base href="' + raiz + '">');
     // Escritos pelo próprio script para o pré-carregador não buscar caminhos errados.
     document.write('<link rel="icon" type="image/png" href="' + raiz + 'favicon.png">');
-    document.write('<link rel="stylesheet" href="' + raiz + 'styles.css?v=20261216b">');
+    document.write('<link rel="stylesheet" href="' + raiz + 'styles.css?v=20261216c">');
   </script>
   <script>
     // Celular que abre /autor/titulo cai direto na versão mobile.
@@ -53,7 +53,7 @@
   </div>
 </div>
 
-<center><h1 class="logo" style="font-size:28px">TUDOLIVROS</h1></center>
+<center><h1 class="logo" style="font-size:28px"><a id="logo-inicio" class="logo-link" href="./">TUDOLIVROS</a></h1></center>
 <div id="status-ep" class="status">CARREGANDO LIVRO...</div>
 <div id="aviso-ep" class="livro" hidden></div>
 
@@ -127,7 +127,7 @@
 
 <script>
   ['i18n.js', 'reader.js', 'livro.js'].forEach(function (arquivo) {
-    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261216b"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="' + raiz + arquivo + '?v=20261216c"></scr' + 'ipt>');
   });
 </script>
 </body>

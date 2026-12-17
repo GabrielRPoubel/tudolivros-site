@@ -59,12 +59,15 @@
   async function renderizarPdfPagina(doc, numero, canvas, camadaTexto, escala) {
     const pagina = await doc.getPage(numero);
     const viewport = pagina.getViewport({ scale: escala || 1.25 });
-    const densidade = Math.min(window.devicePixelRatio || 1, 2);
+    const densidade = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(viewport.width * densidade);
     canvas.height = Math.floor(viewport.height * densidade);
     canvas.style.width = Math.floor(viewport.width) + 'px';
     canvas.style.height = Math.floor(viewport.height) + 'px';
     const ctx = canvas.getContext('2d');
+    // Fundo branco opaco garante inversao e filtro de cor forcados em PDFs transparentes.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     const transformacao = densidade === 1 ? undefined : [densidade, 0, 0, densidade, 0, 0];
     const renderizacao = pagina.render({ canvasContext: ctx, viewport, transform: transformacao }).promise;
     await Promise.race([
@@ -357,33 +360,49 @@
       if (!ehHtml) continue;
       const caminho = resolverZip(zip, caminhoRelativo(caminhoOpf, item.href));
       if (!caminho) continue;
-      const bytes = await zip.ler(caminho);
-      if (!bytes) continue;
-      const doc = new DOMParser().parseFromString(decodificarTexto(bytes), 'text/html');
-
-      // Imagens embutidas viram blob: URLs locais. O base é o próprio arquivo
-      // do capítulo: caminhoRelativo já remove o último segmento (o nome).
-      for (const img of Array.from(doc.querySelectorAll('img[src]'))) {
-        const src = seguroDecode(img.getAttribute('src'));
-        if (/^(data:|https?:|blob:)/i.test(src)) continue;
-        const nomeImg = resolverZip(zip, caminhoRelativo(caminho, src));
-        if (!nomeImg) continue;
-        const dadosImg = await zip.ler(nomeImg);
-        if (!dadosImg) continue;
-        const url = URL.createObjectURL(new Blob([dadosImg], { type: contentType(nomeImg) }));
-        urlsTemporarias.push(url);
-        img.setAttribute('src', url);
-      }
-
-      limparNo(doc.body);
-      capitulos.push({
-        titulo: tituloDe(doc.body.innerHTML, 'Capítulo ' + (capitulos.length + 1)),
-        html: doc.body.innerHTML,
-      });
+      const idx = capitulos.length + 1;
+      const nomeBase = decodeURIComponent(item.href.split('/').pop() || '').replace(/\.[^.]+$/, '');
+      const cap = {
+        titulo: nomeBase || ('Capítulo ' + idx),
+        html: '',
+        loaded: false,
+        async carregar() {
+          if (cap.loaded) return cap;
+          const bytes = await zip.ler(caminho);
+          if (!bytes) { cap.loaded = true; return cap; }
+          const doc = new DOMParser().parseFromString(decodificarTexto(bytes), 'text/html');
+          for (const img of Array.from(doc.querySelectorAll('img[src]'))) {
+            const src = seguroDecode(img.getAttribute('src'));
+            if (/^(data:|https?:|blob:)/i.test(src)) continue;
+            const nomeImg = resolverZip(zip, caminhoRelativo(caminho, src));
+            if (!nomeImg) continue;
+            const dadosImg = await zip.ler(nomeImg);
+            if (!dadosImg) continue;
+            const url = URL.createObjectURL(new Blob([dadosImg], { type: contentType(nomeImg) }));
+            urlsTemporarias.push(url);
+            img.setAttribute('src', url);
+          }
+          limparNo(doc.body);
+          cap.html = doc.body.innerHTML;
+          cap.titulo = tituloDe(cap.html, 'Capítulo ' + idx);
+          cap.loaded = true;
+          return cap;
+        },
+      };
+      capitulos.push(cap);
     }
 
     if (!capitulos.length) throw new Error('NENHUM CAPÍTULO LEGÍVEL FOI ENCONTRADO NO EPUB.');
+    await capitulos[0].carregar();
     return capitulos;
+  }
+
+  async function carregarCapitulo(cap) {
+    if (!cap) return cap;
+    if (typeof cap.carregar === 'function' && !cap.loaded) {
+      await cap.carregar();
+    }
+    return cap;
   }
 
   // ---------- MOBI (PalmDOC) ----------
@@ -474,9 +493,14 @@
     const formato = livro.formato || (livro.originalName || '').split('.').pop().toLowerCase();
 
     if (formato === 'pdf') {
-      // pdf.js local faz download por faixas (Range), uma página por vez.
+      // pdf.js local faz download por faixas (Range) sob demanda, sem baixar o PDF inteiro de fundo.
       await garantirPdfJs();
-      const tarefa = window.pdfjsLib.getDocument({ url, rangeChunkSize: 65536 });
+      const tarefa = window.pdfjsLib.getDocument({
+        url,
+        rangeChunkSize: 524288,
+        disableAutoFetch: true,
+        disableStream: true,
+      });
       const doc = await tarefa.promise;
       return {
         tipo: 'pdfjs', formato, doc, pdfUrl: url,
@@ -489,8 +513,7 @@
     const buf = await resposta.arrayBuffer();
     if (formato === 'epub') {
       const capitulos = await epubParaCapitulos(abrirZip(buf));
-      const palavras = capitulos.reduce((n, c) => n + contarPalavrasHtml(c.html), 0);
-      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null, palavras };
+      return { tipo: 'texto', formato, capitulos, total: capitulos.length, pdfUrl: null, palavras: 0 };
     }
     if (formato === 'mobi') {
       const capitulos = capitulosDeMobi(mobiParaTexto(buf));
@@ -519,6 +542,7 @@
 
   window.TudolivrosReader = {
     carregar,
+    carregarCapitulo,
     sanitizarHtml,
     lerPreferencias,
     salvarPreferencias,

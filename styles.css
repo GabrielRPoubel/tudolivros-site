@@ -50,6 +50,8 @@ button:hover { background: #e6e6e6; color: #000; }
   margin: 10px auto 14px;
   text-align: center;
 }
+.logo-link, .logo-link:visited { color: inherit; text-decoration: none; }
+.logo-link:hover { text-decoration: underline; }
 .linha { color: #808080; max-width: 100%; overflow: hidden; white-space: nowrap; }
 
 .auth, .status, .upload {
@@ -130,9 +132,10 @@ table.feed th, table.feed td {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-table.feed th { color: #ffffff; }
-table.feed th:nth-child(2), table.feed td:nth-child(2),
-table.feed th:nth-child(3), table.feed td:nth-child(3) { min-width: 84px; text-align: center; white-space: nowrap; }
+table.feed th { color: #ffffff; white-space: nowrap; overflow-wrap: normal; }
+table.feed th:nth-child(n+2), table.feed td:nth-child(n+2) {
+  min-width: 84px; text-align: center; white-space: nowrap; overflow-wrap: normal;
+}
 .btn-acao {
   display: inline-block; min-width: 72px; text-align: center;
   border: 1px solid #808080; padding: 3px 8px; text-decoration: none;
@@ -223,13 +226,14 @@ footer p { margin: 2px 0; }
 .leitor-corpo h1, .leitor-corpo h2, .leitor-corpo h3 { line-height: 1.25; }
 .leitor-corpo img { max-width: 100%; height: auto; }
 .leitor-corpo a { color: inherit; }
-.leitor-conforto .leitor-corpo {
+.leitor-conforto .leitor-corpo:not(.modo-pdf) {
   background: #f2e8d5;
   color: #33291f;
   font-family: Georgia, "Times New Roman", serif;
 }
-.leitor-invertido .leitor-corpo,
-.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
+.leitor-conforto .leitor-corpo.modo-pdf { background: #e8dcc3; }
+.leitor-invertido .leitor-corpo:not(.modo-pdf) { filter: invert(1) hue-rotate(180deg); }
+.leitor-invertido .leitor-corpo.modo-pdf { background: #000; }
 
 /* A inversão do PDF nativo é feita dentro do próprio arquivo (parâmetro
    inverter=1 na stream), porque o plugin ignora filtros CSS. */
@@ -257,8 +261,8 @@ footer p { margin: 2px 0; }
 .textLayer ::selection { background: rgba(0, 80, 255, .30); }
 mark[data-tl] { background: #ffe066; color: #000; }
 .leitor-barra input[type=search] { width: 200px; max-width: 45%; }
-.leitor-conforto .pdf-pagina { filter: sepia(.35) saturate(.85); }
-.leitor-invertido .pdf-pagina { filter: invert(1) hue-rotate(180deg); }
+.leitor-conforto .pdf-canvas { filter: sepia(0.55) brightness(0.92) contrast(0.96) saturate(0.9); }
+.leitor-invertido .pdf-canvas { filter: invert(1) hue-rotate(180deg) contrast(1.05); }
 .trechos { margin-top: 16px; }
 .trecho { border: 1px solid #666; padding: 6px 8px; margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
 .trecho .trecho-meta { color: #a6a6a6; font-size: 11px; }
@@ -311,8 +315,9 @@ mark[data-tl] { background: #ffe066; color: #000; }
   .auth b, #btn-idioma { line-height: 24px; height: 24px; }
   .busca input { width: 100%; min-width: 0; }
   #busca-info { display: block; margin: 4px 0 0; }
-  .titulo { min-width: 0; }
-  table.feed th, table.feed td { padding: 3px 4px; font-size: 12px; }
+  .titulo { min-width: 140px; }
+  .caixa { overflow-x: auto; }
+  table.feed th, table.feed td { padding: 4px 6px; font-size: 12px; }
   .controles { margin-left: 0; }
   .livro .capa, .livro .sem-capa { width: 100%; max-width: 220px; height: auto; aspect-ratio: 210 / 297; }
   .leitor-corpo { padding: 14px 14px 30px; }

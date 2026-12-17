@@ -519,9 +519,6 @@ function urlPdfTemaMobile() {
 }
 
 function aplicarFiltroPdfMobile(area) {
-  const filtro = state.prefs.tema === 'invertido' ? 'invert(1) hue-rotate(180deg)'
-    : state.prefs.tema === 'conforto' ? 'sepia(.35) saturate(.85)' : 'none';
-  area.querySelectorAll('.pdf-pagina').forEach((el) => { el.style.filter = filtro; });
   if (state.modoPdfNativo && state.conteudo) {
     const iframe = area.querySelector('.leitor-iframe');
     const destino = urlPdfTemaMobile() + '#view=FitH&page=' + state.paginaPdf;
@@ -559,14 +556,16 @@ function atualizarRodape(area) {
   rodape.textContent = texto;
 }
 
-function mostrarCapituloMobile(area, indice) {
+async function mostrarCapituloMobile(area, indice) {
   if (!state.conteudo || state.conteudo.tipo !== 'texto') return;
   const caps = state.conteudo.capitulos;
   if (typeof indice === 'number') state.indiceCapitulo = indice;
   state.indiceCapitulo = Math.max(0, Math.min(caps.length - 1, state.indiceCapitulo));
   const cap = caps[state.indiceCapitulo];
   const corpo = area.querySelector('.leitor-corpo');
+  corpo.classList.remove('modo-pdf');
   corpo.hidden = false;
+  await R.carregarCapitulo(cap);
   corpo.textContent = '';
 
   const doc = new DOMParser().parseFromString(cap.html, 'text/html');
@@ -583,12 +582,16 @@ function mostrarCapituloMobile(area, indice) {
   if (prox) prox.disabled = state.indiceCapitulo === caps.length - 1;
   enviarProgresso((state.indiceCapitulo + 1) / caps.length, 0);
   atualizarRodape(area);
+  if (state.indiceCapitulo + 1 < caps.length) {
+    R.carregarCapitulo(caps[state.indiceCapitulo + 1]).catch(() => {});
+  }
 }
 
 async function mostrarPaginaPdfMobile(area, n) {
   if (!state.conteudo || state.conteudo.tipo !== 'pdfjs') return;
   state.paginaPdf = Math.max(1, Math.min(state.conteudo.total, n));
   const corpo = area.querySelector('.leitor-corpo');
+  corpo.classList.add('modo-pdf');
   corpo.hidden = false;
   corpo.textContent = '';
 
@@ -699,11 +702,16 @@ async function buscarNoLivroMobile(area) {
     return;
   }
   if (state.conteudo.tipo === 'texto') {
-    const i = state.conteudo.capitulos.findIndex((c) => {
+    for (let idx = 0; idx < state.conteudo.capitulos.length; idx++) {
+      const c = state.conteudo.capitulos[idx];
+      await R.carregarCapitulo(c);
       const d = new DOMParser().parseFromString(c.html, 'text/html');
-      return d.body.textContent.toLowerCase().includes(agulha);
-    });
-    mostrarCapituloMobile(area, i >= 0 ? i : state.indiceCapitulo);
+      if (d.body.textContent.toLowerCase().includes(agulha)) {
+        await mostrarCapituloMobile(area, idx);
+        return;
+      }
+    }
+    await mostrarCapituloMobile(area, state.indiceCapitulo);
   } else {
     for (let p = 1; p <= state.conteudo.total; p++) {
       try {
@@ -858,17 +866,22 @@ async function montarLeitor(area, livro) {
   area.appendChild(rodape);
 
   atualizarTemaMobile(area);
+  corpo.appendChild(el('div', 'vazio', t('LIVRO_CARREGANDO')));
+  const progressoReq = state.token
+    ? api('/api/livros/' + encodeURIComponent(livro.id) + '/progresso').catch(() => ({ progresso: 0, pagina: 0 }))
+    : Promise.resolve({ progresso: 0, pagina: 0 });
+  let inicial = { progresso: 0, pagina: 0 };
   try {
-    state.conteudo = await R.carregar(livro, API_BASE, state.token);
+    const [carregado, prog] = await Promise.all([
+      R.carregar(livro, API_BASE, state.token),
+      progressoReq,
+    ]);
+    state.conteudo = carregado;
+    inicial = prog;
   } catch (e) {
+    corpo.textContent = '';
     corpo.appendChild(el('div', 'vazio', t('ERRO_LEITURA', e.message)));
     return;
-  }
-
-  let inicial = { progresso: 0, pagina: 0 };
-  if (state.token) {
-    try { inicial = await api('/api/livros/' + encodeURIComponent(livro.id) + '/progresso'); }
-    catch (_) { /* segue */ }
   }
 
   if (state.conteudo.palavras) {
@@ -881,7 +894,7 @@ async function montarLeitor(area, livro) {
   } else {
     const cap = inicial.progresso > 0
       ? Math.min(state.conteudo.total - 1, Math.floor(inicial.progresso * state.conteudo.total)) : 0;
-    mostrarCapituloMobile(area, cap);
+    await mostrarCapituloMobile(area, cap);
     let timer = null;
     corpo.addEventListener('scroll', () => {
       const maximo = corpo.scrollHeight - corpo.clientHeight;
@@ -943,106 +956,109 @@ async function renderLivro(app) {
   const trechos = el('div', 'trechos-lista');
   trechos.hidden = true;
   app.appendChild(trechos);
-  await montarLeitor(area, livro);
+  await Promise.all([
+    montarLeitor(area, livro),
+    (async () => {
+      const sequencia = resultado.filter((l) => R.slug(l.autor) === autorSlug).sort((a, b) => b.createdAt - a.createdAt);
+      const i = sequencia.findIndex((l) => l.id === livro.id);
+      const nav = el('div', 'ep-navegacao');
+      if (i > 0) nav.appendChild(linkTexto(t('ULTIMO'), urlLivro(sequencia[i - 1])));
+      if (i >= 0 && i < sequencia.length - 1) nav.appendChild(linkTexto(t('PROXIMO'), urlLivro(sequencia[i + 1])));
+      app.appendChild(nav);
 
-  const sequencia = resultado.filter((l) => R.slug(l.autor) === autorSlug).sort((a, b) => b.createdAt - a.createdAt);
-  const i = sequencia.findIndex((l) => l.id === livro.id);
-  const nav = el('div', 'ep-navegacao');
-  if (i > 0) nav.appendChild(linkTexto(t('ULTIMO'), urlLivro(sequencia[i - 1])));
-  if (i >= 0 && i < sequencia.length - 1) nav.appendChild(linkTexto(t('PROXIMO'), urlLivro(sequencia[i + 1])));
-  app.appendChild(nav);
-
-  if (state.me && (livro.mine || state.me.mod)) {
-    const acoes = el('div', 'ep-acoes');
-    acoes.appendChild(botao(t('TROCAR_IMG'), () => {
-      state.imagemPara = livro.id; $('troca-imagem').value = ''; $('troca-imagem').click();
-    }));
-    if (livro.image) {
-      acoes.appendChild(botao(t('REMOVER_IMG'), async () => {
-        try {
-          await api('/api/livros/' + encodeURIComponent(livro.id) + '/image', { method: 'DELETE' });
-          msg(t('IMG_REMOVIDA')); carregar();
-        } catch (e) { msg(tErro(e.message), !e.status); }
-      }));
-    }
-    acoes.appendChild(botao(t('AUTOR_EDITAR'), async () => {
-      const novo = prompt(t('NOVO_AUTOR'), livro.autor);
-      if (!novo || !novo.trim()) return;
-      try {
-        await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
-        location.href = urlLivro({ ...livro, autor: novo.trim() });
-      } catch (e) { msg(tErro(e.message), !e.status); }
-    }));
-    if (state.me.mod) {
-      acoes.appendChild(botao(t('APAGAR_LIVRO'), async () => {
-        if (!confirm(t('APAGAR_LIVRO_CONFIRMA'))) return;
-        try {
-          await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'DELETE' });
-          location.href = urlInicio();
-        } catch (e) { msg(tErro(e.message), !e.status); }
-      }));
-    }
-    app.appendChild(acoes);
-  }
-
-  app.appendChild(el('p', 'secao-titulo', t('COMENTARIOS')));
-  const contadorComentarios = el('p', 'dica');
-  let campoCom = null;
-  let botaoComentar = null;
-  app.appendChild(contadorComentarios);
-  const lista = el('div');
-  app.appendChild(lista);
-
-  async function carregarComentarios() {
-    const dados = await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments');
-    const meus = dados.filter((c) => state.me && c.userLogin === state.me.login).length;
-    contadorComentarios.textContent = t('COMENTARIO_LIMITE', meus);
-    if (campoCom) campoCom.disabled = meus >= 2;
-    if (botaoComentar) botaoComentar.disabled = meus >= 2;
-    lista.textContent = '';
-    if (dados.length === 0) {
-      lista.appendChild(el('div', 'vazio', t('SEM_COMENTARIOS')));
-      return;
-    }
-    for (const c of dados) {
-      const div = el('div', 'comentario');
-      const cab = el('div', 'cabecalho');
-      cab.appendChild(linkTexto('@' + c.userLogin, urlAutor(c.userLogin), 'quem'));
-      cab.appendChild(el('span', 'data', new Date(c.createdAt).toLocaleString(idiomaAtual === 'en' ? 'en-US' : idiomaAtual === 'es' ? 'es-ES' : 'pt-BR')));
-      if (c.removivel) {
-        cab.appendChild(botao(t('REMOVER'), async () => {
-          try { await api('/api/comments/' + encodeURIComponent(c.id), { method: 'DELETE' }); await carregarComentarios(); }
-          catch (e) { msg('', !e.status); }
+      if (state.me && (livro.mine || state.me.mod)) {
+        const acoes = el('div', 'ep-acoes');
+        acoes.appendChild(botao(t('TROCAR_IMG'), () => {
+          state.imagemPara = livro.id; $('troca-imagem').value = ''; $('troca-imagem').click();
         }));
+        if (livro.image) {
+          acoes.appendChild(botao(t('REMOVER_IMG'), async () => {
+            try {
+              await api('/api/livros/' + encodeURIComponent(livro.id) + '/image', { method: 'DELETE' });
+              msg(t('IMG_REMOVIDA')); carregar();
+            } catch (e) { msg(tErro(e.message), !e.status); }
+          }));
+        }
+        acoes.appendChild(botao(t('AUTOR_EDITAR'), async () => {
+          const novo = prompt(t('NOVO_AUTOR'), livro.autor);
+          if (!novo || !novo.trim()) return;
+          try {
+            await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'PATCH', body: JSON.stringify({ autor: novo.trim() }) });
+            location.href = urlLivro({ ...livro, autor: novo.trim() });
+          } catch (e) { msg(tErro(e.message), !e.status); }
+        }));
+        if (state.me.mod) {
+          acoes.appendChild(botao(t('APAGAR_LIVRO'), async () => {
+            if (!confirm(t('APAGAR_LIVRO_CONFIRMA'))) return;
+            try {
+              await api('/api/livros/' + encodeURIComponent(livro.id), { method: 'DELETE' });
+              location.href = urlInicio();
+            } catch (e) { msg(tErro(e.message), !e.status); }
+          }));
+        }
+        app.appendChild(acoes);
       }
-      div.appendChild(cab);
-      div.appendChild(el('div', 'texto', c.texto));
-      lista.appendChild(div);
-    }
-  }
 
-  if (state.me) {
-    campoCom = el('input'); campoCom.id = 'texto-comentario'; campoCom.type = 'text';
-    campoCom.maxLength = 500; campoCom.placeholder = t('SEU_COMENTARIO');
-    app.appendChild(campoCom);
-    const enviar = botao(t('COMENTAR'), async () => {
-      const texto = campoCom.value.trim();
-      if (!texto) return msg(t('ESCREVA'));
-      try {
-        await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments', {
-          method: 'POST', body: JSON.stringify({ texto }),
-        });
-        campoCom.value = ''; await carregarComentarios(); msg(t('COMENTARIO_OK'));
-      } catch (e) { msg(tErro(e.message), !e.status); }
-    }, 'primario largo');
-    botaoComentar = enviar;
-    app.appendChild(enviar);
-  } else {
-    app.appendChild(el('p', 'dica', t('DICA_LOGIN')));
-    app.appendChild(botao(t('ENTRAR'), () => irPara('conta'), 'primario largo'));
-  }
-  await carregarComentarios();
-  app.appendChild(linkTexto(t('VOLTAR_FEED'), urlInicio(), 'voltar-feed'));
+      app.appendChild(el('p', 'secao-titulo', t('COMENTARIOS')));
+      const contadorComentarios = el('p', 'dica');
+      let campoCom = null;
+      let botaoComentar = null;
+      app.appendChild(contadorComentarios);
+      const lista = el('div');
+      app.appendChild(lista);
+
+      async function carregarComentarios() {
+        const dados = await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments');
+        const meus = dados.filter((c) => state.me && c.userLogin === state.me.login).length;
+        contadorComentarios.textContent = t('COMENTARIO_LIMITE', meus);
+        if (campoCom) campoCom.disabled = meus >= 2;
+        if (botaoComentar) botaoComentar.disabled = meus >= 2;
+        lista.textContent = '';
+        if (dados.length === 0) {
+          lista.appendChild(el('div', 'vazio', t('SEM_COMENTARIOS')));
+          return;
+        }
+        for (const c of dados) {
+          const div = el('div', 'comentario');
+          const cab = el('div', 'cabecalho');
+          cab.appendChild(linkTexto('@' + c.userLogin, urlAutor(c.userLogin), 'quem'));
+          cab.appendChild(el('span', 'data', new Date(c.createdAt).toLocaleString(idiomaAtual === 'en' ? 'en-US' : idiomaAtual === 'es' ? 'es-ES' : 'pt-BR')));
+          if (c.removivel) {
+            cab.appendChild(botao(t('REMOVER'), async () => {
+              try { await api('/api/comments/' + encodeURIComponent(c.id), { method: 'DELETE' }); await carregarComentarios(); }
+              catch (e) { msg('', !e.status); }
+            }));
+          }
+          div.appendChild(cab);
+          div.appendChild(el('div', 'texto', c.texto));
+          lista.appendChild(div);
+        }
+      }
+
+      if (state.me) {
+        campoCom = el('input'); campoCom.id = 'texto-comentario'; campoCom.type = 'text';
+        campoCom.maxLength = 500; campoCom.placeholder = t('SEU_COMENTARIO');
+        app.appendChild(campoCom);
+        const enviar = botao(t('COMENTAR'), async () => {
+          const texto = campoCom.value.trim();
+          if (!texto) return msg(t('ESCREVA'));
+          try {
+            await api('/api/livros/' + encodeURIComponent(livro.id) + '/comments', {
+              method: 'POST', body: JSON.stringify({ texto }),
+            });
+            campoCom.value = ''; await carregarComentarios(); msg(t('COMENTARIO_OK'));
+          } catch (e) { msg(tErro(e.message), !e.status); }
+        }, 'primario largo');
+        botaoComentar = enviar;
+        app.appendChild(enviar);
+      } else {
+        app.appendChild(el('p', 'dica', t('DICA_LOGIN')));
+        app.appendChild(botao(t('ENTRAR'), () => irPara('conta'), 'primario largo'));
+      }
+      await carregarComentarios();
+      app.appendChild(linkTexto(t('VOLTAR_FEED'), urlInicio(), 'voltar-feed'));
+    })(),
+  ]);
 }
 
 function baixar(l) {
